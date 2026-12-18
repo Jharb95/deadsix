@@ -37,22 +37,28 @@ export const PLAYER = {
 
 // cls is used for challenges (kills_AR, kills_SMG ...)
 // spread values are radians; recoil is camera kick in radians per shot
+// gun = model from the Flat Guns packs (guns.js); model = block-gun fallback shape (weapons.js)
 export const WEAPONS = {
-  tavor: { id: 'tavor', name: 'TAR-21 Tavor', cls: 'AR', slot: 'primary', dmg: 28, head: 2, rpm: 780, auto: true, mag: 30, reserve: 150, reload: 2.1, spread: 0.035, adsSpread: 0.005, recoil: 0.011, adsFov: 52, speedMul: 0.96, sound: 'rifle', model: 'bullpup', sightY: 0.085, desc: 'Compact bullpup rifle. Fast fire, low recoil.' },
-  ak47: { id: 'ak47', name: 'AK-47', cls: 'AR', slot: 'primary', dmg: 34, head: 2, rpm: 600, auto: true, mag: 30, reserve: 150, reload: 2.3, spread: 0.038, adsSpread: 0.007, recoil: 0.017, adsFov: 52, speedMul: 0.95, sound: 'rifle2', model: 'ak', sightY: 0.062, desc: 'Hard hitting rifle with heavy kick.' },
-  uzi: { id: 'uzi', name: 'Uzi', cls: 'SMG', slot: 'primary', dmg: 21, head: 1.8, rpm: 950, auto: true, mag: 32, reserve: 192, reload: 1.7, spread: 0.045, adsSpread: 0.012, recoil: 0.008, adsFov: 62, speedMul: 1.06, sound: 'smg', model: 'uzi', sightY: 0.06, desc: 'Bullet hose. Best when they get close.' },
-  negev: { id: 'negev', name: 'Negev LMG', cls: 'LMG', slot: 'primary', dmg: 27, head: 2, rpm: 820, auto: true, mag: 100, reserve: 300, reload: 4.2, spread: 0.05, adsSpread: 0.01, recoil: 0.01, adsFov: 54, speedMul: 0.86, sound: 'lmg', model: 'lmg', sightY: 0.078, desc: '100 round belt. Slow to move, never stops shooting.' },
-  m24: { id: 'm24', name: 'M24 Sniper', cls: 'Sniper', slot: 'primary', dmg: 140, head: 3, rpm: 52, auto: false, mag: 5, reserve: 30, reload: 2.9, spread: 0.09, adsSpread: 0.0, recoil: 0.05, adsFov: 22, scope: true, speedMul: 0.9, sound: 'sniper', model: 'sniper', sightY: 0.095, pierce: 2, desc: 'Bolt action. Punches through two zombies.' },
-  m1014: { id: 'm1014', name: 'M1014 Shotgun', cls: 'Shotgun', slot: 'primary', dmg: 17, pellets: 9, head: 1.5, rpm: 170, auto: false, mag: 7, reserve: 42, reload: 2.6, spread: 0.085, adsSpread: 0.06, recoil: 0.04, adsFov: 66, speedMul: 0.97, sound: 'shotgun', model: 'shotgun', sightY: 0.06, desc: 'Nine pellets of crowd control.' },
-  jericho: { id: 'jericho', name: 'Jericho 941', cls: 'Pistol', slot: 'secondary', dmg: 32, head: 2, rpm: 420, auto: false, mag: 12, reserve: 72, reload: 1.4, spread: 0.03, adsSpread: 0.007, recoil: 0.02, adsFov: 66, speedMul: 1.08, sound: 'pistol', model: 'pistol', sightY: 0.05, desc: 'Reliable semi-auto sidearm.' },
-  glock: { id: 'glock', name: 'Glock 18', cls: 'Pistol', slot: 'secondary', dmg: 19, head: 1.8, rpm: 1000, auto: true, mag: 20, reserve: 100, reload: 1.5, spread: 0.05, adsSpread: 0.016, recoil: 0.009, adsFov: 66, speedMul: 1.08, sound: 'pistol', model: 'pistol', sightY: 0.05, desc: 'Full auto machine pistol.' },
+  tavor: { id: 'tavor', name: 'M4A1', cls: 'AR', slot: 'primary', dmg: 28, head: 2, rpm: 780, auto: true, mag: 30, reserve: 150, reload: 2.1, spread: 0.035, adsSpread: 0.005, recoil: 0.011, adsFov: 52, speedMul: 0.96, sound: 'rifle', model: 'bullpup', gun: 'Rifle_Assault_West', sightY: 0.085, desc: 'Fast firing carbine with low recoil.' },
+  ak47: { id: 'ak47', name: 'AK-47', cls: 'AR', slot: 'primary', dmg: 34, head: 2, rpm: 600, auto: true, mag: 30, reserve: 150, reload: 2.3, spread: 0.038, adsSpread: 0.007, recoil: 0.017, adsFov: 52, speedMul: 0.95, sound: 'rifle2', model: 'ak', gun: 'Rifle_Assault_East', sightY: 0.062, desc: 'Hard hitting rifle with heavy kick.' },
+  scar: { id: 'scar', name: 'SCAR-H', cls: 'AR', slot: 'primary', dmg: 45, head: 2, rpm: 520, auto: true, mag: 20, reserve: 120, reload: 2.4, spread: 0.035, adsSpread: 0.005, recoil: 0.021, adsFov: 50, speedMul: 0.93, sound: 'rifle2', model: 'ak', gun: 'Rifle_Battle_West', desc: 'Battle rifle. Big damage, small magazine.' },
+  uzi: { id: 'uzi', name: 'Uzi', cls: 'SMG', slot: 'primary', dmg: 21, head: 1.8, rpm: 950, auto: true, mag: 32, reserve: 192, reload: 1.7, spread: 0.045, adsSpread: 0.012, recoil: 0.008, adsFov: 62, speedMul: 1.06, sound: 'smg', model: 'uzi', gun: 'SMG_Compact_East', sightY: 0.06, desc: 'Bullet hose. Best when they get close.' },
+  mp5: { id: 'mp5', name: 'MP5', cls: 'SMG', slot: 'primary', dmg: 24, head: 1.8, rpm: 800, auto: true, mag: 30, reserve: 180, reload: 2.0, spread: 0.04, adsSpread: 0.009, recoil: 0.007, adsFov: 60, speedMul: 1.04, sound: 'smg', model: 'uzi', gun: 'SMG_Full_West', desc: 'Steady SMG that still works at mid range.' },
+  negev: { id: 'negev', name: 'RPK LMG', cls: 'LMG', slot: 'primary', dmg: 29, head: 2, rpm: 720, auto: true, mag: 75, reserve: 225, reload: 3.8, spread: 0.05, adsSpread: 0.01, recoil: 0.011, adsFov: 54, speedMul: 0.87, sound: 'lmg', model: 'lmg', gun: 'Rifle_Battle_East', sightY: 0.078, desc: '75 round drum. Slow to move, never stops shooting.' },
+  m24: { id: 'm24', name: 'Barrett .50', cls: 'Sniper', slot: 'primary', dmg: 160, head: 3, rpm: 60, auto: false, mag: 5, reserve: 30, reload: 3.1, spread: 0.09, adsSpread: 0.0, recoil: 0.06, adsFov: 20, scope: true, speedMul: 0.86, sound: 'sniper', model: 'sniper', gun: 'Sniper_Material_West', sightY: 0.095, pierce: 3, desc: '.50 cal. Punches through three targets.' },
+  svd: { id: 'svd', name: 'SVD Dragunov', cls: 'Sniper', slot: 'primary', dmg: 82, head: 2.6, rpm: 220, auto: false, mag: 10, reserve: 50, reload: 2.6, spread: 0.08, adsSpread: 0.0015, recoil: 0.03, adsFov: 30, scope: true, speedMul: 0.92, sound: 'sniper', model: 'sniper', gun: 'Sniper_Rifle_East', pierce: 2, desc: 'Semi-auto marksman rifle. Fast follow-up shots.' },
+  m1014: { id: 'm1014', name: 'Saiga-12', cls: 'Shotgun', slot: 'primary', dmg: 17, pellets: 9, head: 1.5, rpm: 200, auto: false, mag: 8, reserve: 48, reload: 2.6, spread: 0.085, adsSpread: 0.06, recoil: 0.04, adsFov: 66, speedMul: 0.96, sound: 'shotgun', model: 'shotgun', gun: 'Shotgun_Auto_East', sightY: 0.06, desc: 'Semi-auto shotgun with a box magazine.' },
+  aa12: { id: 'aa12', name: 'AA-12', cls: 'Shotgun', slot: 'primary', dmg: 13, pellets: 8, head: 1.5, rpm: 300, auto: true, mag: 20, reserve: 60, reload: 3.2, spread: 0.1, adsSpread: 0.075, recoil: 0.035, adsFov: 66, speedMul: 0.92, sound: 'shotgun', model: 'shotgun', gun: 'Shotgun_Auto_West', desc: 'Full-auto shotgun with a 20 round drum.' },
+  m870: { id: 'm870', name: 'M870', cls: 'Shotgun', slot: 'primary', dmg: 20, pellets: 10, head: 1.5, rpm: 75, auto: false, mag: 6, reserve: 36, reload: 3.0, spread: 0.075, adsSpread: 0.055, recoil: 0.045, adsFov: 66, speedMul: 0.98, sound: 'shotgun', model: 'shotgun', gun: 'Shotgun_Pump_East', pump: true, desc: 'Pump action. One shot drops a walker.' },
+  jericho: { id: 'jericho', name: 'Jericho 941', cls: 'Pistol', slot: 'secondary', dmg: 32, head: 2, rpm: 420, auto: false, mag: 12, reserve: 72, reload: 1.4, spread: 0.03, adsSpread: 0.007, recoil: 0.02, adsFov: 66, speedMul: 1.08, sound: 'pistol', model: 'pistol', gun: 'Pistol_Full_West', sightY: 0.05, desc: 'Reliable semi-auto sidearm.' },
+  glock: { id: 'glock', name: 'Glock 18', cls: 'Pistol', slot: 'secondary', dmg: 19, head: 1.8, rpm: 1000, auto: true, mag: 20, reserve: 100, reload: 1.5, spread: 0.05, adsSpread: 0.016, recoil: 0.009, adsFov: 66, speedMul: 1.08, sound: 'pistol', model: 'pistol', gun: 'Pistol_Compact_West', sightY: 0.05, desc: 'Full auto machine pistol.' },
   // Killstreak weapon — not selectable in the loadout
-  gdeagle: { id: 'gdeagle', name: 'Golden Desert Eagle', cls: 'Streak', slot: 'streak', dmg: 99999, oneShot: true, head: 1, rpm: 220, auto: false, mag: 4, reserve: 0, reload: 0, spread: 0.02, adsSpread: 0.001, recoil: 0.07, adsFov: 60, speedMul: 1.05, sound: 'deagle', model: 'deagle', sightY: 0.058, pierce: 3, desc: 'One shot, one kill. Four bullets.' },
+  gdeagle: { id: 'gdeagle', name: 'Golden Desert Eagle', cls: 'Streak', slot: 'streak', dmg: 99999, oneShot: true, head: 1, rpm: 220, auto: false, mag: 4, reserve: 0, reload: 0, spread: 0.02, adsSpread: 0.001, recoil: 0.07, adsFov: 60, speedMul: 1.05, sound: 'deagle', model: 'deagle', gun: 'Pistol_Full_East', gunScale: 1.2, sightY: 0.058, pierce: 3, desc: 'One shot, one kill. Four bullets.' },
   // Melee (used for stats + kill feed)
   knife: { id: 'knife', name: 'Knife', cls: 'Knife', slot: 'melee', dmg: 200 },
 };
 
-export const PRIMARIES = ['tavor', 'ak47', 'uzi', 'negev', 'm24', 'm1014'];
+export const PRIMARIES = ['tavor', 'ak47', 'scar', 'uzi', 'mp5', 'negev', 'm24', 'svd', 'm1014', 'aa12', 'm870'];
 export const SECONDARIES = ['jericho', 'glock'];
 
 export const RARITY = {
@@ -104,11 +110,11 @@ export const CHALLENGES = [
   { id: 'c_pistol40', name: 'Sidearm Specialist', desc: 'Get 40 pistol kills', stat: 'kills_Pistol', target: 40, reward: 'o:desertops' },
   { id: 'c_head25', name: 'Headhunter', desc: 'Get 25 headshot kills', stat: 'headshots', target: 25, reward: 'w:urban' },
   { id: 'c_ar100', name: 'Rifleman', desc: 'Get 100 assault rifle kills', stat: 'kills_AR', target: 100, reward: 'w:desert' },
-  { id: 'c_smg75', name: 'Spray and Pray', desc: 'Get 75 kills with the Uzi', stat: 'kills_SMG', target: 75, reward: 'w:tiger' },
-  { id: 'c_sniper30', name: 'Overwatch', desc: 'Get 30 kills with the M24', stat: 'kills_Sniper', target: 30, reward: 'w:arctic' },
+  { id: 'c_smg75', name: 'Spray and Pray', desc: 'Get 75 SMG kills', stat: 'kills_SMG', target: 75, reward: 'w:tiger' },
+  { id: 'c_sniper30', name: 'Overwatch', desc: 'Get 30 sniper kills', stat: 'kills_Sniper', target: 30, reward: 'w:arctic' },
   { id: 'c_shotgun50', name: 'Close Quarters', desc: 'Get 50 shotgun kills', stat: 'kills_Shotgun', target: 50, reward: 'w:bloodmoon' },
   { id: 'c_uav5', name: 'Eyes in the Sky', desc: 'Call in 5 UAVs', stat: 'uavs', target: 5, reward: 'o:ghillie' },
-  { id: 'c_lmg100', name: 'Suppressor', desc: 'Get 100 kills with the Negev', stat: 'kills_LMG', target: 100, reward: 'o:arcticops' },
+  { id: 'c_lmg100', name: 'Suppressor', desc: 'Get 100 LMG kills', stat: 'kills_LMG', target: 100, reward: 'o:arcticops' },
   { id: 'c_knife20', name: 'Cold Steel', desc: 'Get 20 knife kills', stat: 'kills_Knife', target: 20, reward: 'o:hunter' },
   { id: 'c_wave10', name: 'Holdout', desc: 'Reach wave 10 in Zombies', stat: 'bestWave', target: 10, reward: 'w:toxic' },
   { id: 'c_wave15', name: 'Last Stand', desc: 'Reach wave 15 in Zombies', stat: 'bestWave', target: 15, reward: 'o:nightops' },
@@ -129,4 +135,4 @@ export const ZOMBIES = {
 
 export const SQUAD_NAMES = ['Viper', 'Ghost', 'Hawk', 'Ranger', 'Atlas', 'Nomad', 'Raven', 'Saber', 'Bishop', 'Cobra', 'Falcon', 'Reaper', 'Wolf', 'Titan', 'Onyx', 'Specter', 'Jackal', 'Mako', 'Rook', 'Blaze', 'Havoc', 'Kodiak'];
 export const START_TICKETS = 15;   // shared squad lives in Zombies
-export const BOT_GUNS = ['ak47', 'tavor', 'uzi', 'negev', 'm1014', 'm24'];
+export const BOT_GUNS = ['ak47', 'tavor', 'scar', 'uzi', 'mp5', 'negev', 'm1014', 'm870', 'svd', 'm24'];

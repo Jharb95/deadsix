@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { loadImageTextures, makeProceduralTextures } from './textures.js';
 import { loadCharacters } from './characters.js';
+import { loadGunModels } from './guns.js';
 import { loadProfile, getProfile, saveProfile } from './save.js';
 import { Hud } from './hud.js';
 import { Menu, MenuPreview } from './menu.js';
@@ -41,6 +42,8 @@ function boot(hotData) {
 
   // ---------- loading
   let texDone = 0, bytes = 0, total = 1;
+  const parts = { chars: [0, 6560625], guns: [0, 4380696] };
+  const sum = () => { bytes = parts.chars[0] + parts.guns[0]; total = parts.chars[1] + parts.guns[1]; draw(); };
   const draw = () => {
     const f = Math.min(1, (bytes / total) * 0.85 + (texDone / 5) * 0.15);
     $('loadFill').style.width = (f * 100).toFixed(1) + '%';
@@ -49,7 +52,8 @@ function boot(hotData) {
   draw();
   Promise.all([
     loadImageTextures(() => { texDone++; draw(); }),
-    loadCharacters((b, t) => { bytes = b; total = t; draw(); }),
+    loadCharacters((b, t) => { parts.chars = [b, t]; sum(); }),
+    loadGunModels((b, t) => { parts.guns = [b, t]; sum(); }),
   ]).then(start).catch((e) => {
     console.error(e);
     $('loadText').textContent = 'Could not load game files. Check that the assets folder sits next to index.html.';
@@ -65,6 +69,7 @@ function boot(hotData) {
     pmrem.dispose();
     hud = new Hud();
     preview = new MenuPreview();
+    window.__menuPreview = preview;
     menu = new Menu(preview, { deploy, quality: (q) => { if (q !== quality) setQuality(q); } });
     preview.resize(innerWidth, innerHeight);
     $('loading').classList.add('done');

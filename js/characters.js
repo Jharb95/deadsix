@@ -171,29 +171,42 @@ export function poseZombieArms(c, w, sway) {
   }
 }
 
-// Operator arms aiming at gun grip points (world positions)
+// Operator arms reaching for the gun grip points (world positions).
+// Two-bone IK with a pole that keeps elbows down and slightly out, like holding a rifle.
+const _sh = new THREE.Vector3(), _el = new THREE.Vector3(), _hd = new THREE.Vector3(), _t = new THREE.Vector3();
+const _pole = new THREE.Vector3(), _side = new THREE.Vector3(), _ax = new THREE.Vector3(), _rq = new THREE.Quaternion();
 export function poseOperatorArms(c, rTarget, lTarget) {
   c.root.updateMatrixWorld(true);
-  const pairs = [[c.bones.rArm, c.bones.rFore, c.bones.rHand, rTarget], [c.bones.lArm, c.bones.lFore, c.bones.lHand, lTarget]];
-  for (const [arm, fore, hand, target] of pairs) {
-    if (!arm || !target) continue;
-    // simple 2-bone IK: elbow drops slightly below the shoulder->target line
-    arm.getWorldPosition(_a);
-    const toT = _b.subVectors(target, _a);
-    const len = toT.length();
-    const upper = fore ? _cur.copy(fore.getWorldPosition(new THREE.Vector3())).sub(_a).length() : 0.28;
-    const lower = hand && fore ? hand.getWorldPosition(new THREE.Vector3()).sub(fore.getWorldPosition(new THREE.Vector3())).length() : 0.26;
-    const dir = toT.clone().normalize();
-    // elbow bend amount from triangle
-    const reach = Math.min(len, upper + lower - 0.001);
-    const cosA = (upper * upper + reach * reach - lower * lower) / (2 * upper * reach);
-    const ang = Math.acos(Math.max(-1, Math.min(1, cosA)));
-    const down = new THREE.Vector3(0, -1, 0);
-    const axis = new THREE.Vector3().crossVectors(dir, down).normalize();
-    const upperDir = dir.clone().applyAxisAngle(axis, ang);
-    aimBone(arm, fore, upperDir, 1);
-    if (fore && hand) { fore.getWorldPosition(_a); const ld = target.clone().sub(_a).normalize(); aimBone(fore, hand, ld, 1); }
+  c.root.getWorldQuaternion(_rq);
+  const pairs = [[c.bones.rArm, c.bones.rFore, c.bones.rHand, rTarget, 1], [c.bones.lArm, c.bones.lFore, c.bones.lHand, lTarget, -1]];
+  for (const [arm, fore, hand, target, sideSign] of pairs) {
+    if (!arm || !fore || !hand || !target) continue;
+    arm.getWorldPosition(_sh); fore.getWorldPosition(_el); hand.getWorldPosition(_hd);
+    const upper = _sh.distanceTo(_el), lower = _el.distanceTo(_hd);
+    _t.subVectors(target, _sh);
+    let reach = _t.length();
+    const dir = _t.normalize();
+    reach = Math.min(reach, (upper + lower) * 0.999);
+    // pole: down and to the outside of the body
+    _side.set(sideSign, 0, 0).applyQuaternion(_rq);
+    _pole.set(0, -1, 0).addScaledVector(_side, 0.55);
+    _pole.addScaledVector(dir, -_pole.dot(dir)).normalize();
+    const along = (upper * upper - lower * lower + reach * reach) / (2 * reach);
+    const h = Math.sqrt(Math.max(0, upper * upper - along * along));
+    const elbow = _el.copy(_sh).addScaledVector(dir, along).addScaledVector(_pole, h);
+    aimBone(arm, fore, _ax.subVectors(elbow, _sh).normalize(), 1);
+    fore.getWorldPosition(_el);
+    aimBone(fore, hand, _ax.subVectors(target, _el).normalize(), 1);
   }
+}
+
+// Where a third-person gun sits relative to the operator (root space, facing -Z).
+// The stock rests on the right shoulder; pistols are held out in front with both hands.
+export function gunHoldOffset(cls) {
+  if (cls === 'Pistol' || cls === 'Streak') return new THREE.Vector3(0.04, 1.3, -0.5);
+  if (cls === 'Sniper') return new THREE.Vector3(0.14, 1.42, -0.42);
+  if (cls === 'LMG') return new THREE.Vector3(0.15, 1.32, -0.42);
+  return new THREE.Vector3(0.15, 1.38, -0.42);
 }
 
 // Death "ragdoll": tip over

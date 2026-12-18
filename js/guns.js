@@ -1,0 +1,124 @@
+// Real gun models: Pichuliru's "CC0 Flat Guns West" and "CC0 Flat Guns East" packs (CC0).
+// Converted from .glb to glTF JSON with embedded buffers so any static host can serve them.
+// Each model is normalised so the pistol grip sits at the origin and the muzzle points -Z,
+// which is what the first-person viewmodel and the third-person hold expect.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+export const GUN_FILES = {
+  Rifle_Assault_West: 606211, Rifle_Assault_East: 400169, Rifle_Battle_West: 442961, Rifle_Battle_East: 389128,
+  SMG_Compact_East: 207997, SMG_Full_West: 286637, Sniper_Material_West: 494284, Sniper_Rifle_East: 357400,
+  Shotgun_Auto_East: 238819, Shotgun_Auto_West: 222672, Shotgun_Pump_East: 190607,
+  Pistol_Full_West: 207886, Pistol_Compact_West: 185427, Pistol_Full_East: 150498,
+};
+
+const GRIP = new THREE.Vector3(0, -0.07, 0.03); // where the right hand holds every gun
+const templates = {};
+
+export function loadGunModels(onBytes) {
+  const loader = new GLTFLoader();
+  const loaded = {};
+  const total = Object.values(GUN_FILES).reduce((a, b) => a + b, 0);
+  const report = () => onBytes && onBytes(Object.values(loaded).reduce((a, b) => a + b, 0), total);
+  return Promise.all(Object.keys(GUN_FILES).map((name) => new Promise((res) => {
+    loader.load(`assets/guns/${name}.gltf.json`, (g) => {
+      try { templates[name] = makeTemplate(g.scene); } catch (e) { console.warn('gun model failed', name, e); }
+      loaded[name] = GUN_FILES[name]; report(); res();
+    }, (e) => { loaded[name] = e.loaded; report(); }, () => { loaded[name] = GUN_FILES[name]; report(); res(); });
+  })));
+}
+
+function makeTemplate(scene) {
+  scene.updateMatrixWorld(true);
+  const find = (re) => { let f = null; scene.traverse((o) => { if (!f && re.test(o.name)) f = o; }); return f ? f.getWorldPosition(new THREE.Vector3()) : null; };
+  const trigger = find(/^Trigger$/);
+  const muzzle = find(/^Attach_Muzzle$/);
+  const scope = find(/^Attach_Scope$/);
+  const box = new THREE.Box3();
+  const meshes = [];
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    // bake the rest pose into a plain (non-skinned) mesh
+    const geo = o.geometry.clone();
+    geo.deleteAttribute('skinIndex'); geo.deleteAttribute('skinWeight');
+    geo.applyMatrix4(o.matrixWorld);
+    geo.computeBoundingBox(); box.union(geo.boundingBox);
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    meshes.push({ geo, mats });
+  });
+  // pistol grip: a little behind and below the trigger
+  const grip = trigger ? new THREE.Vector3(0, trigger.y - 0.035, trigger.z + 0.045) : new THREE.Vector3(0, box.min.y * 0.4, box.max.z * 0.3);
+  const offset = GRIP.clone().sub(grip);
+  for (const m of meshes) m.geo.translate(offset.x, offset.y, offset.z);
+  box.translate(offset);
+  const mz = muzzle ? muzzle.clone().add(offset) : new THREE.Vector3(0, GRIP.y + 0.08, box.min.z);
+  const top = scope ? scope.clone().add(offset) : new THREE.Vector3(0, box.max.y, (box.min.z + box.max.z) / 2);
+  const pistol = box.max.z - box.min.z < 0.3;
+  const left = pistol
+    ? new THREE.Vector3(-0.012, GRIP.y - 0.01, GRIP.z + 0.01)
+    : new THREE.Vector3(0, top.y - 0.07, top.z + (mz.z - top.z) * 0.55);
+  return { meshes, muzzle: mz, left, sightY: top.y + (pistol ? 0.012 : 0.032), top, box, pistol };
+}
+
+export function hasGunModel(name) { return !!templates[name]; }
+
+// ---------- skins on real models ----------
+// Materials named Flat_Black (fine details), White and Brass keep their colour; everything else gets the camo.
+const KEEP = /Flat_Black$|White|Brass/i;
+const triCache = new Map();
+
+// Triplanar camo: the packs have no texture coordinates on some guns, so the camo is
+// projected from three sides in model space instead.
+function triplanar(skinId, skinMat) {
+  if (triCache.has(skinId)) return triCache.get(skinId);
+  const m = new THREE.MeshStandardMaterial({
+    metalness: skinMat.metalness, roughness: skinMat.roughness,
+    emissive: skinMat.emissive.clone(), emissiveIntensity: skinId === 'toxic' ? 0.18 : skinMat.emissiveIntensity,
+  });
+  const tex = skinMat.map;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.camoMap = { value: tex };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTriPos;\nvarying vec3 vTriN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTriPos = position;\nvTriN = normal;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D camoMap;\nvarying vec3 vTriPos;\nvarying vec3 vTriN;')
+      .replace('#include <map_fragment>', `
+        vec3 tw = pow(abs(normalize(vTriN)), vec3(4.0)); tw /= (tw.x + tw.y + tw.z + 1e-5);
+        vec3 tp = vTriPos * 5.0;
+        vec4 camo = texture2D(camoMap, tp.zy) * tw.x + texture2D(camoMap, tp.xz) * tw.y + texture2D(camoMap, tp.xy) * tw.z;
+        diffuseColor.rgb *= camo.rgb;`);
+  };
+  m.customProgramCacheKey = () => 'triplanar-camo';
+  triCache.set(skinId, m);
+  return m;
+}
+
+// Returns a Group facing -Z with userData { muzzle, left, sightY } or null if the model isn't loaded
+export function buildRealGun(name, skinId, skinMat, scale = 1) {
+  const t = templates[name];
+  if (!t) return null;
+  const outer = new THREE.Group();
+  const g = new THREE.Group();
+  outer.add(g);
+  const camo = skinId && skinId !== 'factory' ? triplanar(skinId, skinMat) : null;
+  const gold = skinId === 'gold';
+  for (const { geo, mats } of t.meshes) {
+    const list = mats.map((m) => {
+      if (!camo) return m;
+      if (gold) return /Flat_Black$/i.test(m.name) ? m : camo;
+      return KEEP.test(m.name) ? m : camo;
+    });
+    const mesh = new THREE.Mesh(geo, list.length === 1 ? list[0] : list);
+    mesh.castShadow = true;
+    g.add(mesh);
+  }
+  g.scale.setScalar(scale);
+  g.position.copy(GRIP).multiplyScalar(1 - scale); // keep the grip in place when scaling
+  const fix = (v) => v.clone().sub(GRIP).multiplyScalar(scale).add(GRIP);
+  outer.userData.muzzle = fix(t.muzzle);
+  outer.userData.left = fix(t.left);
+  outer.userData.sightY = fix(new THREE.Vector3(0, t.sightY, 0)).y;
+  outer.userData.top = fix(t.top);
+  return outer;
+}

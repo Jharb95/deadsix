@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { TEAMS, WEAPONS, PRIMARIES, SECONDARIES, WEAPON_SKINS, OPERATOR_SKINS, CHALLENGES, RARITY, KILLSTREAKS, MODES } from './config.js';
 import { MAPS, MAP_LIST } from './maps.js';
-import { createOperator, applyOperatorSkin, playAction, poseOperatorArms } from './characters.js';
+import { createOperator, applyOperatorSkin, playAction, poseOperatorArms, gunHoldOffset } from './characters.js';
 import { buildGunModel } from './weapons.js';
 import { skinSwatch, TEX } from './textures.js';
 import { getProfile, saveProfile, isUnlocked, getWeaponSkin, challengeProgress, rewardInfo, unlockAll, resetProgress } from './save.js';
@@ -59,14 +59,14 @@ export class MenuPreview {
   setGun(id, skin) {
     if (this.gun) this.op.root.remove(this.gun);
     this.gun = buildGunModel(id, skin);
-    this.gun.position.set(0.12, 1.3, -0.3);
+    this.gun.position.copy(gunHoldOffset(WEAPONS[id].cls));
     this.op.root.add(this.gun);
     this.gunId = id;
     // big spinning showcase copy for the loadout / armory screens
     if (this.showcase) this.scene.remove(this.showcase);
     this.showcase = new THREE.Group();
     const big = buildGunModel(id, skin);
-    big.scale.setScalar(2.6);
+    big.scale.setScalar(1.9);
     big.rotation.y = Math.PI / 2;
     this.showcase.add(big);
     this.showcase.position.set(0, 1.45, 1.4);
@@ -83,17 +83,18 @@ export class MenuPreview {
     playAction(this.op, 'idle', 0);
     this.op.mixer.update(dt);
     this.op.root.updateMatrixWorld(true);
-    const r = this.gun.localToWorld(new THREE.Vector3(0, -0.07, 0.02));
+    const r = this.gun.localToWorld(new THREE.Vector3(0, -0.06, 0.03));
     const l = this.gun.localToWorld(this.gun.userData.left.clone());
     poseOperatorArms(this.op, r, l);
     const zoom = this.mode === 'gun';
     if (this.showcase) { this.showcase.rotation.y += dt * 0.6; this.showcase.position.y = 1.45 + Math.sin(performance.now() / 900) * 0.03; }
     this.op.root.position.x += ((zoom ? -1.1 : 0) - this.op.root.position.x) * Math.min(1, dt * 5);
-    const tp = new THREE.Vector3(0, 1.35, 4.6);
-    const tt = new THREE.Vector3(0, zoom ? 1.3 : 1.0, 0);
+    const close = this.mode === 'close'; // debug close-up of the operator's hands
+    const tp = close ? new THREE.Vector3(0, 1.45, 1.7) : new THREE.Vector3(0, 1.35, 4.6);
+    const tt = new THREE.Vector3(0, close ? 1.25 : zoom ? 1.3 : 1.0, 0);
     this.camPos.lerp(tp, Math.min(1, dt * 4)); this.camTarget.lerp(tt, Math.min(1, dt * 4));
     // shift the subject left so the right panel doesn't cover it
-    const wide = innerWidth > 900;
+    const wide = innerWidth > 900 && !close;
     this.camera.position.copy(this.camPos).add(new THREE.Vector3(wide ? 0.9 : 0, 0, 0));
     this.camera.lookAt(this.camTarget.clone().add(new THREE.Vector3(wide ? 0.9 : 0, 0, 0)));
   }
@@ -232,9 +233,10 @@ export class Menu {
     <p><b>Operators</b> Soldier.glb from the three.js examples (Mixamo character and animations).</p>
     <p><b>Modes</b> Zombies lobbies hold 4 players; Team Deathmatch lobbies hold 12 (6v6). Until online play is added, AI bots fill every empty slot.</p>
     <p><b>Zombies</b> Xbot.glb from the three.js examples (Mixamo X Bot), recoloured.</p>
+    <p><b>Guns</b> "CC0 Flat Guns West" and "CC0 Flat Guns East" by Pichuliru (CC0, itch.io). Thank you!</p>
     <p><b>Grass texture</b> "Dark grass" from OpenGameArt.org, CC-BY 3.0 (via the three.js examples).</p>
     <p><b>Brick, hardwood, checker floor and crate textures</b> from the three.js examples textures folder.</p>
-    <p><b>Sand, concrete, sandbag, metal and hedge textures, all weapon camos, gun models and sound effects</b> generated in code for this game.</p>
+    <p><b>Sand, concrete, sandbag, metal and hedge textures, all weapon camos, scopes and sound effects</b> generated in code for this game.</p>
     </div>`;
   }
 

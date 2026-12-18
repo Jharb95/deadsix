@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { WEAPONS } from './config.js';
 import { weaponSkinMaterial, flashTexture, TEX } from './textures.js';
+import { buildRealGun, hasGunModel } from './guns.js';
 
 const MAT = {
   metal: new THREE.MeshStandardMaterial({ color: 0x1d1f22, metalness: 0.65, roughness: 0.42 }),
@@ -77,9 +78,28 @@ const gunCache = new Map();
 export function buildGunModel(weaponId, skinId) {
   const def = WEAPONS[weaponId];
   const skin = def.oneShot ? 'gold' : skinId || 'factory';
+  if (def.gun && hasGunModel(def.gun)) {
+    const g = buildRealGun(def.gun, skin, weaponSkinMaterial(skin), def.gunScale || 1);
+    if (def.scope) addScope(g);
+    return g;
+  }
+  return buildBlockGun(weaponId, skin);
+}
+
+// Simple scope for sniper rifles, sitting on the model's top rail
+function addScope(g) {
+  const t = g.userData.top, y = t.y + 0.045;
+  const parts = [[C(0.021, 0.3), 'dark', 0, y, t.z], [C(0.03, 0.07), 'dark', 0, y, t.z - 0.17], [C(0.026, 0.06), 'dark', 0, y, t.z + 0.15],
+    [C(0.028, 0.004), 'lens', 0, y, t.z - 0.206], [B(0.02, 0.04, 0.025), 'metal', 0, t.y + 0.015, t.z - 0.08], [B(0.02, 0.04, 0.025), 'metal', 0, t.y + 0.015, t.z + 0.08]];
+  for (const [geo, mk, x, yy, z] of parts) { const m = new THREE.Mesh(geo, MAT[mk]); m.position.set(x, yy, z); g.add(m); }
+  g.userData.sightY = y;
+}
+
+function buildBlockGun(weaponId, skin) {
+  const def = WEAPONS[weaponId];
   const key = weaponId + '|' + skin;
   if (!gunCache.has(key)) {
-    const r = RECIPES[def.model];
+    const r = RECIPES[def.model] || RECIPES.ak;
     const g = new THREE.Group();
     const S = weaponSkinMaterial(skin);
     for (const [geo, mk, x, y, z, rx] of r.parts) {
@@ -165,6 +185,7 @@ export class ViewModel {
     gun.add(this.flash);
     this.flash.position.copy(gun.userData.muzzle).add(new THREE.Vector3(0, 0, -0.06));
     this.gun = gun;
+    this.sightY = gun.userData.sightY ?? this.def.sightY ?? 0.06;
   }
 
   muzzleFlash() { this.flashT = 0.05; this.flash.material.rotation = Math.random() * 6; this.flash.scale.setScalar(0.16 + Math.random() * 0.12); }
@@ -174,7 +195,7 @@ export class ViewModel {
     const def = this.def || {};
     const pistol = def.cls === 'Pistol' || def.oneShot;
     const hip = pistol ? { x: 0.17, y: -0.17, z: -0.5 } : { x: 0.19, y: -0.2, z: -0.58 };
-    const ads = { x: 0, y: -(def.sightY || 0.06), z: pistol ? -0.55 : -0.46 };
+    const ads = { x: 0, y: -(this.sightY || 0.06), z: pistol ? -0.55 : -0.46 };
     const a = p.ads;
     let tx = hip.x + (ads.x - hip.x) * a, ty = hip.y + (ads.y - hip.y) * a, tz = hip.z + (ads.z - hip.z) * a;
     let rx = 0, ry = 0, rz = 0;

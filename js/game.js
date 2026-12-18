@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { PLAYER, WEAPONS, TEAMS, KILLSTREAKS, UAV_TIME, ZOMBIES, SQUAD_NAMES, START_TICKETS, OPERATOR_SKINS, MODES, BOT_GUNS } from './config.js';
 import { buildMap, NavGrid, MAPS } from './maps.js';
-import { createOperator, createZombie, playAction, poseZombieArms, poseOperatorArms, updateDeath } from './characters.js';
+import { createOperator, createZombie, playAction, poseZombieArms, poseOperatorArms, updateDeath, gunHoldOffset } from './characters.js';
 import { ViewModel, buildGunModel } from './weapons.js';
 import * as SFX from './audio.js';
 import { getProfile, addStat, setStatMax, getWeaponSkin, saveProfile, rewardInfo } from './save.js';
@@ -143,7 +143,7 @@ export class Game {
       const weaponId = pool[(Math.random() * pool.length) | 0];
       const c = createOperator(team, 'standard');
       const gun = buildGunModel(weaponId, 'factory');
-      gun.position.set(0.12, 1.3, -0.3);
+      gun.position.copy(gunHoldOffset(WEAPONS[weaponId].cls));
       c.root.add(gun);
       const bot = {
         id: 'b' + nextId++, name: names[n++ % names.length], team, enemy, c, gun, weaponId,
@@ -510,8 +510,8 @@ export class Game {
     this.vm.muzzleFlash();
     this.mLight.position.copy(muzzle); this.mLight.intensity = 25;
     SFX.sfxShot(w.sound, 0.9);
-    if (w.model === 'sniper') SFX.sfxBolt();
-    if (w.model === 'shotgun') SFX.sfxPump();
+    if (w.bolt) SFX.sfxBolt();
+    if (w.pump) SFX.sfxPump();
     if (w.oneShot && a.mag <= 0) setTimeout(() => this.removeGoldDeagle(), 450);
   }
 
@@ -860,7 +860,7 @@ export class Game {
       b.c.mixer.update(dt);
       if (Math.hypot(camPos.x - b.pos.x, camPos.z - b.pos.z) < 35) {
         b.c.root.updateMatrixWorld(true);
-        const rT = b.gun.localToWorld(_v1.set(0, -0.07, 0.02)).clone();
+        const rT = b.gun.localToWorld(_v1.set(0, -0.06, 0.03)).clone();
         const lT = b.gun.localToWorld(_v3.copy(b.gun.userData.left)).clone();
         poseOperatorArms(b.c, rT, lT);
       }
