@@ -41,11 +41,14 @@ export class Game {
     this.scene.add(this.camera);
     this.map = buildMap(this.mapId, this.scene);
     this.scene.environment = TEX.env || null;
-    this.scene.environmentIntensity = { outpost: 0.35, village: 0.25, warehouse: 0.12 }[this.mapId] ?? 0.3;
+    this.scene.environmentIntensity = { outpost: 0.35, village: 0.25, warehouse: 0.12, crossroads: 0.28 }[this.mapId] ?? 0.3;
     this.map.setShadowQuality(this.settings.quality);
-    this.nav = new NavGrid(this.map.bounds, this.map.colliders, 1);
+    this.nav = new NavGrid(this.map.bounds, this.map.colliders, 0.5); // half-metre cells so thin building walls always block
     if (this.isTdm) this.nav.buildWaypoints(MAPS[this.mapId]);
+    // zombies get their own grid where window sills are open (they climb through)
+    this.znav = this.isTdm || this.isRange ? this.nav : new NavGrid(this.map.bounds, this.map.colliders, 0.5, { climb: true });
     this.navT = 0;
+    this.mounds = [];
     this.vm = new ViewModel();
     const md = MAPS[this.mapId];
     this.vm.key.color.set(md.sun.color);
@@ -94,6 +97,7 @@ export class Game {
       hp: PLAYER.baseHp, maxHp: PLAYER.baseHp, alive: true, deathT: 0, lastHurt: -99, spawnProt: 0,
       kills: 0, deaths: 0, score: 0, streak: 0, ready: {}, used: {}, killedBy: null,
       slots: [lo.primary, lo.secondary, null], cur: 0, last: 1, ammo: {},
+      meleeId: WEAPONS[lo.melee] ? lo.melee : 'knife',
       fireCd: 0, reload: null, swap: null, melee: -1, meleeHit: false, adsT: 0, bloom: 0, kick: 0, recoilBack: 0, bob: 0,
     };
     this.respawnPlayer(true);
@@ -263,6 +267,7 @@ export class Game {
     p.streak = 0; p.used = {}; // earned-but-unused streaks stay in p.ready
     this.restock();
     this.vm.setWeapon(p.slots[0], getWeaponSkin(p.slots[0]), this.sleeveColor);
+    this.vm.setMelee(p.meleeId);
     this.hud.center('');
     if (!first && !this.isTdm) this.hud.notify('BACK IN THE FIGHT', `${this.tickets} squad lives left`, this.team.light, 1.6);
   }
@@ -270,6 +275,11 @@ export class Game {
   // Called from the pause menu's loadout picker
   loadoutChanged() {
     const lo = this.profile.loadout, p = this.p;
+    if (lo.melee && lo.melee !== p.meleeId && WEAPONS[lo.melee]) {
+      // a melee swap is just a different thing in your hand: no respawn needed
+      p.meleeId = lo.melee; this.vm.setMelee(lo.melee);
+      this.hud.notify('MELEE', WEAPONS[lo.melee].name, this.team.light, 1.6);
+    }
     if (p.slots[0] === lo.primary && p.slots[1] === lo.secondary) { this.pendingLoadout = false; return; }
     if (this.isRange) { this.applyLoadoutNow(); return; } // you can't respawn on the range, so swap right away
     this.pendingLoadout = true;
@@ -607,7 +617,8 @@ export class Game {
     const p = this.p;
     if (p.melee >= 0 || p.swap) return;
     p.reload = null; p.melee = 0; p.meleeHit = false;
-    SFX.sfxKnife();
+    const w = WEAPONS[p.meleeId] || WEAPONS.knife;
+    if (w.heavy) SFX.sfxSwing(true); else SFX.sfxKnife();
   }
 
   useStreak(id) {
@@ -710,12 +721,13 @@ export class Game {
   }
 
   // ------------------------------------------------------------ physics
-  moveBody(pos, vel, dt, r, h, step, state) {
+  moveBody(pos, vel, dt, r, h, step, state, climb = false) {
     const cols = this.map.colliders;
     const axis = (ax, dv) => {
       if (!dv) return;
       pos[ax] += dv;
       for (const c of cols) {
+        if (climb && c.vault) continue;
         if (pos.x + r <= c.minX || pos.x - r >= c.maxX || pos.z + r <= c.minZ || pos.z - r >= c.maxZ) continue;
         if (pos.y >= c.maxY - 0.001 || pos.y + h <= c.minY) continue;
         if (c.maxY - pos.y <= step && state.onGround) { pos.y = c.maxY; continue; }
@@ -727,6 +739,7 @@ export class Game {
     axis('z', vel.z * dt);
     let ground = 0, ceil = Infinity;
     for (const c of cols) {
+      if (climb && c.vault) continue;
       if (pos.x + r <= c.minX || pos.x - r >= c.maxX || pos.z + r <= c.minZ || pos.z - r >= c.maxZ) continue;
       if (c.maxY <= pos.y + 0.05 && c.maxY > ground) ground = c.maxY;
       if (c.minY >= pos.y + h - 0.05 && c.minY < ceil) ceil = c.minY;
@@ -950,8 +963,9 @@ export class Game {
     const p = this.p, w = WEAPONS[weaponId];
     let xp = pvp ? XP.pvpKill : (XP.zombieKill[ztype] || 50);
     if (head) xp += pvp ? XP.pvpHead : XP.zombieHead;
-    if (weaponId === 'knife') xp += XP.knife;
-    this.grantXP(xp, head ? 'Headshot' : weaponId === 'knife' ? 'Melee kill' : 'Kill');
+    const isMelee = w.slot === 'melee';
+    if (isMelee) xp += XP.knife;
+    this.grantXP(xp, head ? 'Headshot' : isMelee ? 'Melee kill' : 'Kill');
     p.kills++; p.streak++;
     p.score += pts + (head ? 50 : 0);
     this.session.kills++; if (head) this.session.headshots++;
@@ -1014,14 +1028,7 @@ export class Game {
     const bruteP = n >= 4 ? Math.min(0.18, 0.04 * (n - 3)) : 0;
     const runP = n >= 2 ? Math.min(0.45, 0.1 * (n - 1)) : 0;
     const type = forceType || (r < bruteP ? 'brute' : r < bruteP + runP ? 'runner' : 'walker');
-    const spots = MAPS[this.mapId].zombieSpawns;
-    const humans = this.humans();
-    let sp = null;
-    for (let tries = 0; tries < 10; tries++) {
-      const s = spots[(Math.random() * spots.length) | 0];
-      if (humans.every((h) => Math.hypot(h.pos.x - s[0], h.pos.z - s[1]) > 14)) { sp = s; break; }
-    }
-    if (!sp) sp = spots[(Math.random() * spots.length) | 0];
+    const sp = this.pickZombieSpot();
     const def = ZOMBIES[type];
     let z = this.zombiePool[type].pop();
     if (!z) {
@@ -1031,19 +1038,97 @@ export class Game {
     z.c.model.rotation.x = 0;
     z.c.root.position.y = 0;
     resetZombieAnim(z.c);
-    z.pos.set(sp[0] + (Math.random() - 0.5) * 3, 0, sp[1] + (Math.random() - 0.5) * 3);
+    z.pos.set(sp.x, 0, sp.z);
     z.vel.set(0, 0, 0);
-    z.h = Math.atan2(z.pos.x, z.pos.z);
+    // face the nearest survivor while digging out
+    const near = this.humans().reduce((a, h) => (!a || (h.pos.x - sp.x) ** 2 + (h.pos.z - sp.z) ** 2 < (a.pos.x - sp.x) ** 2 + (a.pos.z - sp.z) ** 2 ? h : a), null);
+    z.h = near ? Math.atan2(-(near.pos.x - sp.x), -(near.pos.z - sp.z)) : Math.atan2(z.pos.x, z.pos.z);
+    // rise out of the ground (or the floor of a building)
+    z.riseDur = type === 'brute' ? 2.0 : type === 'runner' ? 1.1 : 1.5;
+    z.rise = z.riseDur; z.lift = 0; z.from = sp.kind;
+    this.addMound(sp.x, sp.z, def.scale);
+    if (z.c.quaternius) playAction(z.c, z.c.actions.idle_attack ? 'idle_attack' : 'idle', 0, 1.3);
     // a bit tougher than before since the squad is now 4 instead of 6
     z.maxHp = z.hp = def.hp * (1 + (n - 1) * 0.15);
     z.speed = def.speed + (type === 'walker' ? Math.min(0.9, (n - 1) * 0.07) : type === 'runner' ? Math.min(0.8, (n - 3) * 0.05) : 0);
     z.speed *= 0.9 + Math.random() * 0.2;
-    z.dead = false; z.deathT = 0; z.attackCd = 0.6; z.targetT = 0; z.target = null; z.losT = 0; z.los = false;
+    z.dead = false; z.deathT = 0; z.climbing = false; z.attackCd = 0.6; z.targetT = 0; z.target = null; z.losT = 0; z.los = false;
     z.groanT = 1 + Math.random() * 5; z.flinch = 0; z.sway = Math.random() * 6; z.stun = 0;
-    z.c.root.position.copy(z.pos); z.c.root.rotation.y = z.h; z.c.root.visible = true;
+    z.c.root.position.copy(z.pos); z.c.root.position.y = -1.9 * def.scale; z.c.root.rotation.y = z.h; z.c.root.visible = true;
     this.scene.add(z.c.root);
     this.zombies.push(z);
     if (counted) this.wave.spawned++;
+  }
+
+  // Where the next zombie claws its way out:
+  //  * the dirt somewhere 9–26 m from a survivor (out of the ground)
+  //  * inside a building nobody is in (then it climbs out a window or walks out the door)
+  //  * the old edge spawns outside the walls as a fallback
+  pickZombieSpot() {
+    const md = MAPS[this.mapId], humans = this.humans(), ints = this.map.interiors || [];
+    const far = (x, z, d) => humans.every((h) => (h.pos.x - x) ** 2 + (h.pos.z - z) ** 2 > d * d);
+    const inside = (x, z, pad = 0.6) => ints.some((r) => Math.abs(x - r.x) < r.w / 2 + pad + 0.6 && Math.abs(z - r.z) < r.d / 2 + pad + 0.6);
+    const reach = (x, z) => { const g = this.znav; return g.dist[g.ix(z) * g.n + g.ix(x)] < 1e6; };
+    const roll = Math.random();
+    if (ints.length && roll < 0.38) {
+      for (let tries = 0; tries < 8; tries++) {
+        const r = ints[(Math.random() * ints.length) | 0];
+        const x = r.x + (Math.random() - 0.5) * (r.w - 0.6), z = r.z + (Math.random() - 0.5) * (r.d - 0.6);
+        const occupied = humans.some((h) => Math.abs(h.pos.x - r.x) < r.w / 2 + 0.6 && Math.abs(h.pos.z - r.z) < r.d / 2 + 0.6);
+        if (!occupied && far(x, z, 7) && this.znav.isOpen(x, z) && reach(x, z)) return { x, z, kind: 'building' };
+      }
+    }
+    if (humans.length && roll < 0.85) {
+      const half = md.half - 1.5;
+      for (let tries = 0; tries < 14; tries++) {
+        const h = humans[(Math.random() * humans.length) | 0];
+        const a = Math.random() * Math.PI * 2, d = 9 + Math.random() * 17;
+        const x = h.pos.x + Math.cos(a) * d, z = h.pos.z + Math.sin(a) * d;
+        if (Math.abs(x) > half || Math.abs(z) > half || inside(x, z) || !far(x, z, 8.5)) continue;
+        if (!this.znav.isOpen(x, z) || !this.znav.isOpen(x + 0.6, z) || !this.znav.isOpen(x - 0.6, z) || !this.znav.isOpen(x, z + 0.6) || !this.znav.isOpen(x, z - 0.6)) continue;
+        if (!reach(x, z)) continue;
+        return { x, z, kind: 'ground' };
+      }
+    }
+    const spots = md.zombieSpawns;
+    let s = null;
+    for (let tries = 0; tries < 10 && !s; tries++) { const c = spots[(Math.random() * spots.length) | 0]; if (far(c[0], c[1], 14)) s = c; }
+    s = s || spots[(Math.random() * spots.length) | 0];
+    return { x: s[0] + (Math.random() - 0.5) * 3, z: s[1] + (Math.random() - 0.5) * 3, kind: 'edge' };
+  }
+
+  // Broken-up dirt where a zombie came out (fades after a while)
+  addMound(x, z, s = 1) {
+    let m = this.mounds.find((o) => o.t <= 0);
+    if (!m && this.mounds.length < 24) {
+      if (!this._moundGeo) {
+        const g = new THREE.DodecahedronGeometry(0.75, 0); g.scale(1, 0.28, 1); g.translate(0, 0.02, 0);
+        this._moundGeo = g;
+        this._moundMat = new THREE.MeshStandardMaterial({ color: 0x3d2f22, roughness: 1, flatShading: true, transparent: true });
+      }
+      const mesh = new THREE.Mesh(this._moundGeo, this._moundMat.clone());
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+      m = { mesh, t: 0 };
+      this.mounds.push(m);
+    }
+    if (!m) m = this.mounds.reduce((a, o) => (o.t < a.t ? o : a));
+    m.t = 9; m.s = s; m.mesh.visible = true;
+    m.mesh.position.set(x, 0, z); m.mesh.rotation.y = Math.random() * 6;
+    m.mesh.scale.setScalar(0.01); m.mesh.material.opacity = 1;
+    const d = Math.hypot(this.camera.position.x - x, this.camera.position.z - z);
+    SFX.sfxDirt(0.9 / (1 + d * 0.1));
+  }
+
+  updateMounds(dt) {
+    for (const m of this.mounds) {
+      if (m.t <= 0) continue;
+      m.t -= dt;
+      const grow = Math.min(1, (9 - m.t) / 0.5);
+      m.mesh.scale.set(m.s * (0.6 + grow * 0.6), m.s * grow, m.s * (0.6 + grow * 0.6));
+      m.mesh.material.opacity = Math.min(1, m.t / 2);
+      if (m.t <= 0) m.mesh.visible = false;
+    }
   }
 
   humans() {
@@ -1062,6 +1147,16 @@ export class Game {
         z.deathT += dt;
         updateDeath(z.c, z.deathT, dt);
         if (z.deathT > 4) { this.scene.remove(z.c.root); this.zombies.splice(i, 1); this.zombiePool[z.type].push(z); }
+        continue;
+      }
+      if (z.rise > 0) {
+        // clawing out of the ground: can be shot (once the head is up) but can't move or bite yet
+        z.rise -= dt;
+        const k = 1 - Math.max(0, z.rise) / z.riseDur, e = 1 - (1 - k) * (1 - k);
+        z.c.root.position.set(z.pos.x + Math.sin(this.time * 31 + z.sway) * 0.02 * (1 - k), z.pos.y - 1.9 * z.def.scale * (1 - e), z.pos.z);
+        if (Math.random() < dt * 14 * (1 - k)) this.burst(_v1.set(z.pos.x + (Math.random() - 0.5) * 0.7, 0.05, z.pos.z + (Math.random() - 0.5) * 0.7), 3, 0x4a3826, 3.2, 1.4);
+        z.c.mixer.update(dt);
+        if (z.rise <= 0) { z.c.root.position.y = z.pos.y; if (z.c.quaternius) resetZombieAnim(z.c); }
         continue;
       }
       z.targetT -= dt;
@@ -1091,7 +1186,7 @@ export class Game {
           z.losT -= dt;
           if (z.losT <= 0) { z.losT = 0.3; z.los = d < 9 && this.los(_v1.set(z.pos.x, z.pos.y + 1, z.pos.z), _v3.set(t.pos.x, t.pos.y + 1, t.pos.z)); }
           if (z.los) { mvx = dx / d; mvz = dz / d; }
-          else if (this.nav.dirAt(z.pos.x, z.pos.z, _flow)) { mvx = _flow.x; mvz = _flow.z; }
+          else if (this.znav.dirAt(z.pos.x, z.pos.z, _flow)) { mvx = _flow.x; mvz = _flow.z; }
           else { mvx = dx / d; mvz = dz / d; }
         }
       }
@@ -1103,10 +1198,19 @@ export class Game {
       const ml = Math.hypot(mvx, mvz);
       const tx = ml > 0.01 ? (mvx / Math.max(1, ml)) * speed : 0, tz = ml > 0.01 ? (mvz / Math.max(1, ml)) * speed : 0;
       z.vel.x += (tx - z.vel.x) * Math.min(1, dt * 6); z.vel.z += (tz - z.vel.z) * Math.min(1, dt * 6);
-      this.moveBody(z.pos, z.vel, dt, 0.3 * z.def.scale, 1.7 * z.def.scale, 0.45, z.state);
+      this.moveBody(z.pos, z.vel, dt, 0.3 * z.def.scale, Math.min(2, 1.7 * z.def.scale), 0.45, z.state, true);
+      // climbing over a window sill: lift the model up onto it
+      let lift = 0;
+      const zr = 0.3 * z.def.scale;
+      for (const v of this.map.vaults || []) {
+        if (z.pos.x + zr > v.minX && z.pos.x - zr < v.maxX && z.pos.z + zr > v.minZ && z.pos.z - zr < v.maxZ) { lift = v.vault; break; }
+      }
+      if (lift && !z.climbing) { z.climbing = true; SFX.sfxDirt(0.35 / (1 + Math.hypot(camPos.x - z.pos.x, camPos.z - z.pos.z) * 0.15)); }
+      if (!lift) z.climbing = false;
+      z.lift += (lift - z.lift) * Math.min(1, dt * (lift ? 12 : 7));
       const hs = Math.hypot(z.vel.x, z.vel.z);
       if (hs > 0.2) z.h = turnTo(z.h, Math.atan2(-z.vel.x, -z.vel.z), dt * 6);
-      z.c.root.position.copy(z.pos); z.c.root.rotation.y = z.h;
+      z.c.root.position.copy(z.pos); z.c.root.position.y += z.lift; z.c.root.rotation.y = z.h;
       if (z.c.quaternius) {
         // real zombie animations: punch when in reach, otherwise walk / run matched to speed
         if (z.inReach && z.stun <= 0) playAction(z.c, z.c.attackAnim, 0.15, 1.1);
@@ -1338,6 +1442,7 @@ export class Game {
         this.navT = 0.3;
         const tgt = this.p.alive ? this.p.pos : (this.bots.find((b) => b.alive) || this.p).pos;
         this.nav.compute(tgt.x, tgt.z);
+        if (this.znav !== this.nav) this.znav.compute(tgt.x, tgt.z);
       }
     }
     if (this.uav > 0) this.uav -= dt;
@@ -1346,7 +1451,7 @@ export class Game {
     this.updatePlayer(dt);
     if (!DEBUG.freezeAI) {
       this.updateBots(dt);
-      if (!this.isTdm && !this.isRange) { this.updateZombies(dt); this.updateWaves(dt); }
+      if (!this.isTdm && !this.isRange) { this.updateZombies(dt); this.updateWaves(dt); this.updateMounds(dt); }
     }
     this.updateGrenades(dt);
     this.updateEffects(dt);
@@ -1424,8 +1529,9 @@ export class Game {
       }
     }
     if (p.melee >= 0) {
-      p.melee += dt / 0.5;
-      if (!p.meleeHit && p.melee > 0.35) { p.meleeHit = true; this.meleeHit(); }
+      const mw = WEAPONS[p.meleeId] || WEAPONS.knife;
+      p.melee += dt / (mw.swing || 0.5);
+      if (!p.meleeHit && p.melee > (mw.hitAt || 0.35)) { p.meleeHit = true; this.meleeHit(); }
       if (p.melee >= 1) p.melee = -1;
     }
     const wantAds = this.mouse.ads && !sprint && !p.reload && !p.swap && p.melee < 0;
@@ -1457,19 +1563,34 @@ export class Game {
     this.mLight.position.copy(cam.position);
   }
 
+  // Melee: every hostile inside the weapon's reach and arc, closest first, up to its cleave count
   meleeHit() {
-    const p = this.p, cam = this.camera;
+    const p = this.p, cam = this.camera, w = WEAPONS[p.meleeId] || WEAPONS.knife;
     const fwd = _v3.set(0, 0, -1).applyQuaternion(cam.quaternion);
-    let best = null, bd = 2.0;
+    const fl = Math.hypot(fwd.x, fwd.z) || 1;
+    const arc = w.style === 'thrust' ? 0.82 : w.style === 'swing' ? 0.3 : 0.45;
+    const hits = [];
     for (const t of this.shootables()) {
+      if (t.rise > 0.4) continue; // still mostly underground
       const dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z, d = Math.hypot(dx, dz);
-      if (d < bd && (dx * fwd.x + dz * fwd.z) / (d || 1) > 0.45) { bd = d; best = t; }
+      const reach = (w.range || 2) + (t.def && t.def.scale > 1.1 ? 0.3 : 0);
+      if (d < reach && (dx * fwd.x + dz * fwd.z) / ((d || 1) * fl) > arc && Math.abs(t.pos.y - p.pos.y) < 1.6) hits.push({ t, d });
     }
-    if (best) {
-      const pt = V().set(best.pos.x, 1.3 * (best.def ? best.def.scale : 1), best.pos.z);
-      this.burst(pt, 14, 0x9a1010, 3);
-      const killed = this.damage(best, WEAPONS.knife.dmg, false, p, 'knife', pt);
-      this.hud.hitmarker(killed ? 'kill' : 'hit'); SFX.sfxHit(false); if (killed) SFX.sfxKill();
+    hits.sort((a, b) => a.d - b.d);
+    let any = false, kills = 0;
+    for (const { t } of hits.slice(0, w.cleave || 1)) {
+      const pt = V().set(t.pos.x, (t.pos.y || 0) + 1.3 * (t.def ? t.def.scale : 1), t.pos.z);
+      this.burst(pt, w.heavy ? 22 : 14, 0x9a1010, w.heavy ? 4 : 3);
+      if (t.kind === 'zombie' && w.heavy) { t.flinch = 0.5; t.vel.x += fwd.x * 3; t.vel.z += fwd.z * 3; }
+      if (this.damage(t, w.dmg, false, p, w.id, pt)) kills++;
+      any = true;
+    }
+    if (any) {
+      this.hud.hitmarker(kills ? 'kill' : 'hit');
+      if (w.id === 'guitar') SFX.sfxStrum();
+      if (w.heavy) SFX.sfxThud(); else SFX.sfxHit(false);
+      if (kills) SFX.sfxKill();
+      if (w.heavy) this.shake = Math.max(this.shake, 0.12);
     }
   }
 

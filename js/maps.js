@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TEX } from './textures.js';
+import { hasProp, propColliders, buildPropMeshes } from './props.js';
 
 const E = -Math.PI / 2, W = Math.PI / 2, N = 0, S = Math.PI; // headings facing east/west/north/south
 
@@ -38,6 +39,17 @@ export const MAPS = {
       b.container(-30, -36, true, 0x3a6ea5); b.container(30, 36, true, 0xa5473a);
       b.container(-36, 30, false, 0x4f7a3a); b.container(36, -30, false, 0xb08a2a);
       [[-10, -33], [10, 33], [-28, 24], [28, -24], [0, -40], [0, 40], [-40, -8], [40, 8]].forEach(([x, z], i) => b.box(x, z, i % 2 ? 0.7 : 3.2, i % 2 ? 3.2 : 0.7, 1.05, 'concrete'));
+      // apocalypse kit props
+      b.prop('WaterTower', 43, -43); b.prop('WaterTower', -43, 43, 0.6);
+      for (const sg of [-1, 1]) {
+        b.prop('TrafficBarrier_1', 5.6 * sg, -45.4); b.prop('TrafficBarrier_2', -5.6 * sg, 45.4, Math.PI);
+        b.prop('TrafficBarrier_1', -45.4, 5.6 * sg, Math.PI / 2); b.prop('TrafficBarrier_2', 45.4, -5.6 * sg, -Math.PI / 2);
+      }
+      b.props([['Barrel', -26, -6.6], ['Barrel', -25.2, -5.9, 1], ['Barrel', 29.6, 10.2], ['Barrel', 28.9, 9.4, 2], ['Barrel', -8.2, -31.6], ['Barrel', 8.2, 31.6],
+        ['Wheels_Stack', 34, -14], ['Wheels_Stack', -34, 14, 1.2], ['Pallet', -12, -9.5, 0.3], ['Pallet_Broken', 12, 9.5, 1.1], ['Pallet', 30, -20, 1.6],
+        ['Pipes', -6, -24], ['Pipes', 6, 24], ['TrashBag_1', -21.4, -10.2], ['TrashBag_2', 21.6, 10.3, 2], ['TrashBag_1', 9.3, -19.6],
+        ['PlasticBarrier', -8, 8, Math.PI / 4], ['PlasticBarrier', 8, -8, Math.PI / 4], ['Chest', 0, 0, 0.4], ['CinderBlock', -2.4, -7.4, 0.3], ['CinderBlock', 2.6, 7.5, 1.2],
+        ['Blood_1', 6, -14, 0.4], ['Blood_2', -18, 3, 1.3], ['Blood_3', 20, -32, 2.2], ['Blood_2', -30, 38, 0.2]]);
       b.rocksRing(H + 9, 26, '#b2976a');
     },
   },
@@ -70,6 +82,10 @@ export const MAPS = {
         .forEach(([x, z], i) => b.tree(x, z, 0.9 + (i % 3) * 0.2));
       [[-12, -32], [12, 34], [30, -30], [-30, 30], [6, -10], [-4, 12]].forEach(([x, z]) => b.crate(x, z, 1.2, 1));
       b.box(-14, 34, 3, 1.4, 1.2, 'wood'); b.box(28, -2, 1.4, 3, 1.2, 'wood'); // hay carts / benches
+      b.prop('WaterTower', 38, -26, 0.3);
+      b.props([['Couch', -17.5, -14.2], ['Chest', 4, -19.6, 0.2], ['TrashBag_1', 25.6, 0.6], ['TrashBag_2', 26.4, 1.4, 1], ['Barrel', -27.2, 10.6], ['Barrel', -27.9, 11.4, 1],
+        ['Barrel', 12, 29], ['Wheels_Stack', 14, -14], ['Pallet', -6, -30, 0.4], ['Pallet_Broken', 32, -10.5, 1.2], ['FireHydrant', 8.4, -2.6, Math.PI],
+        ['CinderBlock', -14, 30.8], ['CinderBlock', -13.4, 31.2, 0.6], ['Blood_1', -3, 3.5, 0.7], ['Blood_2', 14, -8.5], ['Blood_3', -26, -2, 1.8]]);
       b.rocksRing(H + 8, 30, '#3f5a2c', true);
     },
   },
@@ -94,6 +110,61 @@ export const MAPS = {
       b.container(22, -23, true, 0x9a3b2a); b.container(-22, 23, true, 0x2a5a9a);
       [[0, -3, 2], [0, 3, 1], [-4, 0, 1], [4, 0, 2], [-20, -12, 1], [20, 12, 1], [-6, -24, 2], [6, 24, 2], [-25, 10, 1], [25, -10, 1], [14, -3, 1], [-14, 3, 1]]
         .forEach(([x, z, s]) => b.crate(x, z, 1.3, s));
+      b.props([['Barrel', -27, -15], ['Barrel', -27.7, -14.2, 1], ['Barrel', 27, 15], ['Barrel', 26.3, 14.2, 2], ['Barrel', -4, -27.5], ['Barrel', 4, 27.5],
+        ['Wheels_Stack', -16, -27.4], ['Wheels_Stack', 16, 27.4, 2], ['TrashBag_2', -18, 27.6], ['TrashBag_1', 18, -27.6], ['Pipes', 0, -12.4, Math.PI / 2], ['Pipes', 0, 12.4, Math.PI / 2],
+        ['Pallet', -24, -1.2, 0.1], ['Pallet_Broken', 24, 1.4, 2.9], ['Chest', -22, -22.6], ['PlasticBarrier', -7.2, 0, Math.PI / 2], ['PlasticBarrier', 7.2, 0, Math.PI / 2],
+        ['CinderBlock', 9, -3], ['Blood_1', 0, 0, 1.2], ['Blood_2', -20, 14], ['Blood_3', 21, -14, 0.5], ['Blood_2', 12, -22, 2]]);
+    },
+  },
+
+  crossroads: {
+    id: 'crossroads', name: 'Crossroads', desc: 'Abandoned town intersection. Street lights, overturned containers, broken windows.',
+    half: 40, bounds: 45, ground: 'concrete', groundTile: 5,
+    sky: { top: '#56626f', bottom: '#d8ab7e' }, fog: { color: '#a89480', near: 32, far: 130 },
+    sun: { color: '#ffd0a0', intensity: 1.9, dir: [0.65, 0.6, 0.35] }, hemi: { sky: '#c4cfdc', ground: '#5e5244', intensity: 0.95 },
+    teamSpawns: { IDF: lineSpawns(-36, 0, 0, 2.2, 6, E), PLO: lineSpawns(36, 0, 0, 2.2, 6, W) },
+    zombieSpawns: [[0, -43], [0, 43], [-43, 0], [43, 0], [-43, -14], [43, 14], [-14, 43], [14, -43], [-43, 22], [43, -22]],
+    // street lamps that actually light up (x, z, colour, height, no extra pole)
+    lamps: [[-28, -1.1, '#ffd08a', 6.2, true], [12, 1.1, '#ffd08a', 6.2, true], [1.1, -28, '#ffd08a', 6.2, true], [-1.1, 30, '#ffd08a', 6.2, true]],
+    build(b) {
+      const H = 40;
+      b.wallX(-H, -H, H, 3.6, 1, 'concrete', [[0, 8]]);
+      b.wallX(H, -H, H, 3.6, 1, 'concrete', [[0, 8]]);
+      b.wallZ(-H, -H, H, 3.6, 1, 'concrete', [[0, 8]]);
+      b.wallZ(H, -H, H, 3.6, 1, 'concrete', [[0, 8]]);
+      // streets: E-W main road and the N-S cross street
+      const cracked = new Set([-24, 16, 32]);
+      b.prop('Street_4Way', 0, 0, 0, { y: 0.015 });
+      for (const v of [-40, -32, -24, -16, -8, 8, 16, 24, 32, 40]) {
+        b.prop(cracked.has(v) ? 'Street_Straight_Crack1' : 'Street_Straight', v, 0, Math.PI / 2, { y: 0.015 });
+        b.prop(cracked.has(-v) ? 'Street_Straight_Crack1' : 'Street_Straight', 0, v, 0, { y: 0.015 });
+      }
+      // buildings (all have broken windows zombies climb through)
+      b.building(-15, -13, 14, 10, 4.2, 'brick', { s: 1, e: 1 });
+      b.building(-32, -28, 10, 12, 4.2, 'concrete', { e: 1, s: 1 });
+      b.building(15, -14, 12, 10, 4.2, 'concrete', { s: 1, w: 1 });
+      b.building(31, -30, 10, 9, 4.2, 'brick', { w: 1, s: 1 });
+      b.building(-15, 15, 12, 10, 4.2, 'concrete', { n: 1, e: 1 });
+      b.building(-31, 30, 10, 10, 4.2, 'brick', { n: 1, e: 1 });
+      b.building(15, 15, 12, 10, 4.2, 'brick', { n: 1, w: 1 });
+      b.building(31, 30, 10, 9, 4.2, 'concrete', { n: 1, w: 1 });
+      // street furniture
+      b.props([['TrafficLight_2', 3.6, 3.6, 0], ['TrafficLight_2', 3.6, -3.6, Math.PI / 2], ['TrafficLight_2', -3.6, -3.6, Math.PI], ['TrafficLight_2', -3.6, 3.6, -Math.PI / 2],
+        ['StreetLights', -28, -3.6, 0], ['StreetLights', -12, -3.6, 0], ['StreetLights', 28, -3.6, 0], ['StreetLights', -20, 3.6, Math.PI], ['StreetLights', 12, 3.6, Math.PI], ['StreetLights', 28, 3.6, Math.PI],
+        ['StreetLights', 3.6, -28, -Math.PI / 2], ['StreetLights', 3.6, -14, -Math.PI / 2], ['StreetLights', -3.6, 16, Math.PI / 2], ['StreetLights', -3.6, 30, Math.PI / 2],
+        ['TownSign', 22, -4.4, Math.PI / 2], ['WaterTower', -31, -12, 0.4],
+        ['Container_Green', -20, 1.3, 0.16], ['Container_Red', 1.4, 22, Math.PI / 2 + 0.2], ['Container_Red', 31, -14, Math.PI / 2],
+        ['TrafficBarrier_1', -2.2, -24, 0], ['TrafficBarrier_2', 1.8, -24.4, 0.12], ['TrafficBarrier_1', 24.5, 2.2, Math.PI / 2], ['TrafficBarrier_2', -24, -2.1, Math.PI / 2],
+        ['PlasticBarrier', -30, -1.4, Math.PI / 2], ['PlasticBarrier', -30, 1.6, Math.PI / 2], ['PlasticBarrier', 30, 1.4, Math.PI / 2], ['PlasticBarrier', 30, -1.6, Math.PI / 2],
+        ['TrafficCone_1', -1, -21], ['TrafficCone_2', 2, -21.6], ['TrafficCone_1', 18, -1], ['TrafficCone_2', 19, 1.6], ['TrafficCone_1', -14, 1.1], ['TrafficCone_2', -4.6, 12],
+        ['FireHydrant', -10, 3.7, Math.PI], ['FireHydrant', 10, -3.7], ['FireHydrant', 3.7, 10, -Math.PI / 2], ['FireHydrant', -3.7, -20, Math.PI / 2],
+        ['Couch', -6.4, -6.2, 0.5], ['Couch', 22.4, 22.4, -2.2],
+        ['TrashBag_1', -22.6, -7], ['TrashBag_2', -21.4, -6.6, 1], ['TrashBag_1', 8.6, -7.6], ['TrashBag_2', 22, 8, 2], ['TrashBag_1', -8, 22.6], ['TrashBag_2', 36, 22, 0.7],
+        ['Barrel', -24, -6.4], ['Barrel', -24.8, -7.1, 1], ['Barrel', 26, -7], ['Barrel', -26, 7.2], ['Barrel', 25, 24], ['Barrel', -9, 33],
+        ['Wheels_Stack', 27, 7.6], ['Wheels_Stack', -12, 26, 1], ['Pallet', 34, 13, 0.3], ['Pallet_Broken', 35.4, 15.4, 1.2], ['Pallet', -34, -16, 1.6],
+        ['Pipes', 14, 27], ['Chest', -18, -15, 0.3], ['Chest', 16, 18, 2], ['CinderBlock', 5, -12], ['CinderBlock', 5.6, -12.5, 0.8], ['CinderBlock', -6, 14, 2],
+        ['Blood_1', -2, 6, 0.5], ['Blood_2', 10, -1, 1.4], ['Blood_3', -18, -2], ['Blood_2', 0, -15, 2.5], ['Blood_1', 24, 2.4, 3.1], ['Blood_3', -12, 20, 0.9]]);
+      b.rocksRing(H + 10, 24, '#6f675c');
     },
   },
 };
@@ -121,7 +192,7 @@ MAPS.range = {
   },
 };
 
-export const MAP_LIST = ['outpost', 'village', 'warehouse'];
+export const MAP_LIST = ['outpost', 'village', 'warehouse', 'crossroads'];
 
 // ------------------------------------------------------------------
 function uvBox(w, h, d, tile) {
@@ -172,14 +243,39 @@ export function buildMap(id, scene) {
       const segs = splitSegments(z1, z2, gaps);
       for (const [a, c] of segs) b.box(x, (a + c) / 2, t, c - a, h, mat, 0, tint);
     },
+    // Building with doors and broken windows. Windows have a sill zombies climb over
+    // (players can crouch-jump through them, bots go round by the door).
     building(cx, cz, w, d, h, mat, doors = {}, roofColor) {
-      const t = 0.35, door = 1.8;
+      const t = 0.35, door = 1.8, win = 1.6;
       const x1 = cx - w / 2, x2 = cx + w / 2, z1 = cz - d / 2, z2 = cz + d / 2;
-      b.wallX(z1, x1, x2, h, t, mat, doors.n ? [[cx, door]] : []);
-      b.wallX(z2, x1, x2, h, t, mat, doors.s ? [[cx, door]] : []);
-      b.wallZ(x1, z1 + t / 2, z2 - t / 2, h, t, mat, doors.w ? [[cz, door]] : []);
-      b.wallZ(x2, z1 + t / 2, z2 - t / 2, h, t, mat, doors.e ? [[cz, door]] : []);
-      // window ledges for flavour
+      const openings = (len, hasDoor) => {
+        const o = { gaps: hasDoor ? [[0, door]] : [], wins: [] };
+        if (hasDoor && len >= 9) o.wins.push(len * 0.28);
+        else if (!hasDoor && len >= 5) o.wins.push(0);
+        if (!hasDoor && len >= 11) { o.wins[0] = -len * 0.25; o.wins.push(len * 0.25); }
+        for (const wv of o.wins) o.gaps.push([wv, win]);
+        return o;
+      };
+      const side = (alongX, fixed, a1, a2, c, hasDoor) => {
+        const o = openings(a2 - a1, hasDoor);
+        const gaps = o.gaps.map(([off, gw]) => [c + off, gw]);
+        if (alongX) b.wallX(fixed, a1, a2, h, t, mat, gaps); else b.wallZ(fixed, a1, a2, h, t, mat, gaps);
+        for (const off of o.wins) {
+          const wx = alongX ? c + off : fixed, wz = alongX ? fixed : c + off;
+          const sw = alongX ? win : t, sd = alongX ? t : win;
+          b.box(wx, wz, sw, sd, 0.9, mat); colliders[colliders.length - 1].vault = 0.9;
+          b.box(wx, wz, sw, sd, h - 2.2, mat, 2.2);
+          // dark broken frame so the hole reads as a window
+          b.decor(new THREE.BoxGeometry(alongX ? win + 0.16 : t + 0.06, 0.08, alongX ? t + 0.06 : win + 0.16), 0x2b2622, wx, 0.94, wz);
+          b.windows.push({ x: wx, z: wz, alongX, sill: 0.9 });
+        }
+      };
+      side(true, z1, x1, x2, cx, doors.n);
+      side(true, z2, x1, x2, cx, doors.s);
+      side(false, x1, z1 + t / 2, z2 - t / 2, cz, doors.w);
+      side(false, x2, z1 + t / 2, z2 - t / 2, cz, doors.e);
+      b.interiors.push({ x: cx, z: cz, w: w - 1.2, d: d - 1.2 });
+      // roof ledge for flavour
       b.decor(new THREE.BoxGeometry(w + 0.2, 0.18, d + 0.2), 0x6d6a66, cx, h + 0.09, cz);
       if (roofColor) {
         const roof = new THREE.ConeGeometry(Math.max(w, d) * 0.78, 2.2, 4, 1);
@@ -188,8 +284,24 @@ export function buildMap(id, scene) {
         collide(cx, h, cz, w, 0.3, d); // ceiling
       }
     },
+    interiors: [],
+    windows: [],
+    placed: [],
+    // Apocalypse-kit model (props.js). opts: { y, scale, solid }
+    prop(name, x, z, rot = 0, opts = {}) {
+      if (!hasProp(name)) return false;
+      const p = { name, x, z, rot, y: opts.y || 0, scale: opts.scale || 1, solid: opts.solid };
+      b.placed.push(p);
+      for (const c of propColliders(p)) colliders.push(c);
+      return true;
+    },
+    props(list) { for (const [name, x, z, rot, opts] of list) b.prop(name, x, z, rot || 0, opts); },
     crate(x, z, s = 1.2, stack = 1) { for (let i = 0; i < stack; i++) b.box(x, z, s, s, s, 'crate', i * s); },
-    container(x, z, alongX, color) { const L = 6.1, Wd = 2.45; b.box(x, z, alongX ? L : Wd, alongX ? Wd : L, 2.6, 'metal', 0, color); },
+    container(x, z, alongX, color) {
+      const c = new THREE.Color(color), model = c.r > c.g && c.r > c.b * 1.2 ? 'Container_Red' : 'Container_Green';
+      if (b.prop(model, x, z, alongX ? 0 : Math.PI / 2)) return;
+      const L = 6.1, Wd = 2.45; b.box(x, z, alongX ? L : Wd, alongX ? Wd : L, 2.6, 'metal', 0, color);
+    },
     fenceX(x1, x2, z, mat) { b.box((x1 + x2) / 2, z, x2 - x1, 0.18, 1.05, mat); },
     fenceZ(x, z1, z2, mat) { b.box(x, (z1 + z2) / 2, 0.18, z2 - z1, 1.05, mat); },
     tree(x, z, s = 1) {
@@ -243,6 +355,9 @@ export function buildMap(id, scene) {
     group.add(mesh);
   }
 
+  // Apocalypse-kit props (instanced)
+  if (b.placed.length) group.add(buildPropMeshes(b.placed));
+
   // Ground
   const gsize = def.bounds * 2 + 160;
   const gtex = TEX[def.ground].clone();
@@ -275,10 +390,11 @@ export function buildMap(id, scene) {
   sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.near = 1; sc.far = 220;
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
   group.add(sun); group.add(sun.target);
-  for (const [x, z, c] of def.lamps || []) {
-    const pl = new THREE.PointLight(c, 40, 26, 1.6);
-    pl.position.set(x, 5.5, z);
+  for (const [x, z, c, ly, noPole] of def.lamps || []) {
+    const pl = new THREE.PointLight(c, noPole ? 55 : 40, 26, 1.6);
+    pl.position.set(x, ly || 5.5, z);
     group.add(pl);
+    if (noPole) continue; // the street-light model is already there
     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), new THREE.MeshBasicMaterial({ color: c }));
     bulb.position.copy(pl.position); group.add(bulb);
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 5.5, 6), new THREE.MeshStandardMaterial({ color: 0x333333 }));
@@ -291,6 +407,7 @@ export function buildMap(id, scene) {
   return {
     def, group, colliders, sun,
     bounds: def.bounds,
+    interiors: b.interiors, windows: b.windows, vaults: colliders.filter((c) => c.vault),
     setShadowQuality(q) {
       const s = q === 'low' ? 0 : q === 'medium' ? 1024 : 2048;
       sun.castShadow = s > 0;
@@ -316,7 +433,7 @@ function splitSegments(a, c, gaps) {
 // ------------------------------------------------------------------
 // Navigation grid + flow field (used by zombies and squad bots)
 export class NavGrid {
-  constructor(bounds, colliders, cell = 1) {
+  constructor(bounds, colliders, cell = 1, opts = {}) {
     this.cell = cell; this.b = bounds;
     this.n = Math.ceil((bounds * 2) / cell);
     const n = this.n;
@@ -326,6 +443,7 @@ export class NavGrid {
     const pad = 0.3;
     for (const c of colliders) {
       if (c.maxY < 0.55 || c.minY > 1.6) continue;
+      if (opts.climb && c.vault) continue; // zombies climb over window sills
       const i1 = this.ix(c.minX - pad), i2 = this.ix(c.maxX + pad), j1 = this.ix(c.minZ - pad), j2 = this.ix(c.maxZ + pad);
       for (let j = j1; j <= j2; j++) for (let i = i1; i <= i2; i++) {
         const cx = this.cx(i), cz = this.cx(j);

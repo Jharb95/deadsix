@@ -1,5 +1,5 @@
 // Profile, stats and challenge progress (saved in this browser)
-import { SAVE_KEY, DEFAULT_UNLOCKS, CHALLENGES, WEAPON_SKINS, OPERATOR_SKINS, PRIMARIES, SECONDARIES, MODES } from './config.js';
+import { SAVE_KEY, DEFAULT_UNLOCKS, CHALLENGES, WEAPON_SKINS, OPERATOR_SKINS, PRIMARIES, SECONDARIES, MELEE, MODES } from './config.js';
 
 function defaults() {
   return {
@@ -10,7 +10,7 @@ function defaults() {
     mode: 'zombies',
     xp: 0,
     prestige: 0,
-    loadout: { primary: 'tavor', secondary: 'jericho' },
+    loadout: { primary: 'tavor', secondary: 'jericho', melee: 'knife' },
     weaponSkins: {},            // gunId -> skinId
     operatorSkin: 'standard',
     unlocked: [...DEFAULT_UNLOCKS],
@@ -35,6 +35,7 @@ export function loadProfile(fallback) {
   for (const u of DEFAULT_UNLOCKS) if (!profile.unlocked.includes(u)) profile.unlocked.push(u);
   if (!PRIMARIES.includes(profile.loadout.primary)) profile.loadout.primary = 'tavor';
   if (!SECONDARIES.includes(profile.loadout.secondary)) profile.loadout.secondary = 'jericho';
+  if (!MELEE.includes(profile.loadout.melee)) profile.loadout.melee = 'knife';
   if (!MODES[profile.mode]) profile.mode = 'zombies';
   return profile;
 }

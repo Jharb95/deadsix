@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { loadImageTextures, makeProceduralTextures } from './textures.js';
 import { loadCharacters, CHAR_BYTES } from './characters.js';
-import { loadGunModels } from './guns.js';
+import { loadGunModels, loadApocModels, APOC_BYTES } from './guns.js';
+import { loadProps, PROP_BYTES } from './props.js';
 import { loadProfile, getProfile, saveProfile } from './save.js';
 import { Hud } from './hud.js';
 import { Menu, MenuPreview } from './menu.js';
@@ -11,7 +12,7 @@ import { initAudio } from './audio.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { TEX } from './textures.js';
 import { MAPS } from './maps.js';
-import { TEAMS, WEAPONS, PRIMARIES, SECONDARIES } from './config.js';
+import { TEAMS, WEAPONS, PRIMARIES, SECONDARIES, SCAVENGED, MELEE } from './config.js';
 import { DebugMenu, isDevCombo, toggleDev, isDev } from './debug.js';
 import { levelInfo, rankName, MAX_LEVEL } from './progression.js';
 
@@ -44,8 +45,8 @@ function boot(hotData) {
 
   // ---------- loading
   let texDone = 0, bytes = 0, total = 1;
-  const parts = { chars: [0, CHAR_BYTES], guns: [0, 4380696] };
-  const sum = () => { bytes = parts.chars[0] + parts.guns[0]; total = parts.chars[1] + parts.guns[1]; draw(); };
+  const parts = { chars: [0, CHAR_BYTES], guns: [0, 4380696], apoc: [0, APOC_BYTES], props: [0, PROP_BYTES] };
+  const sum = () => { const v = Object.values(parts); bytes = v.reduce((a, x) => a + x[0], 0); total = v.reduce((a, x) => a + x[1], 0); draw(); };
   const draw = () => {
     const f = Math.min(1, (bytes / total) * 0.85 + (texDone / 5) * 0.15);
     $('loadFill').style.width = (f * 100).toFixed(1) + '%';
@@ -56,6 +57,8 @@ function boot(hotData) {
     loadImageTextures(() => { texDone++; draw(); }),
     loadCharacters((b, t) => { parts.chars = [b, t]; sum(); }),
     loadGunModels((b, t) => { parts.guns = [b, t]; sum(); }),
+    loadApocModels((b, t) => { parts.apoc = [b, t]; sum(); }),
+    loadProps((b, t) => { parts.props = [b, t]; sum(); }),
   ]).then(start).catch((e) => {
     console.error(e);
     $('loadText').textContent = 'Could not load game files. Check that the assets folder sits next to index.html.';
@@ -139,7 +142,9 @@ function boot(hotData) {
   const renderLoadPick = () => {
     const lo = getProfile().loadout;
     const list = (ids, slot) => `<div class="lpGrid">${ids.map((id) => `<button class="${lo[slot] === id ? 'on' : ''}" data-lp="${id}" data-slot="${slot}">${esc(WEAPONS[id].name)}<em>${WEAPONS[id].cls}</em></button>`).join('')}</div>`;
-    $('loadPickBody').innerHTML = `<h4>Primary</h4>${list(PRIMARIES, 'primary')}<h4>Secondary</h4>${list(SECONDARIES, 'secondary')}`;
+    const std = (ids) => ids.filter((id) => !SCAVENGED.includes(id));
+    const scav = SCAVENGED.map((id) => { const w = WEAPONS[id]; return `<button class="${lo[w.slot] === id ? 'on' : ''}" data-lp="${id}" data-slot="${w.slot}">${esc(w.name)}<em>${w.cls}${w.slot === 'secondary' ? ' · 2nd' : ''}</em></button>`; }).join('');
+    $('loadPickBody').innerHTML = `<h4>Primary</h4>${list(std(PRIMARIES), 'primary')}<h4>Secondary</h4>${list(std(SECONDARIES), 'secondary')}<h4>Scavenged</h4><div class="lpGrid">${scav}</div><h4>Melee <small>(V / F) · swaps right away</small></h4>${list(MELEE, 'melee')}`;
     $('loadPickSub').textContent = game && !game.isTdm ? 'Takes effect when you respawn or when the next wave starts.' : 'Takes effect when you respawn.';
   };
   const openLoadPick = (v) => {

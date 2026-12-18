@@ -58,8 +58,21 @@ export const WEAPONS = {
   // Throwables (G = frag, Q = flashbang)
   frag: { id: 'frag', name: 'Frag Grenade', cls: 'Lethal', slot: 'lethal', dmg: 170 },
   flash: { id: 'flash', name: 'Flashbang', cls: 'Tactical', slot: 'tactical', dmg: 0 },
-  // Melee (used for stats + kill feed)
-  knife: { id: 'knife', name: 'Knife', cls: 'Knife', slot: 'melee', dmg: 200 },
+  // ---- Scavenged: Quaternius "Zombie Apocalypse Kit" guns (CC0) — their own loadout category
+  // apoc = model in assets/apoc, apocScale = shrink (the kit is built for chunky cartoon hands)
+  scrifle: { id: 'scrifle', name: 'Scrap Rifle', cls: 'AR', cat: 'Scavenged', slot: 'primary', dmg: 38, head: 2, rpm: 560, auto: true, mag: 30, reserve: 150, reload: 2.5, spread: 0.04, adsSpread: 0.008, recoil: 0.018, adsFov: 52, speedMul: 0.94, sound: 'rifle2', model: 'ak', apoc: 'Rifle', apocScale: 0.5, adsZ: -0.6, dotRaise: 0.012, desc: 'Taped-together battle rifle with a spiked stock. Hits hard, kicks harder.' },
+  scsmg: { id: 'scsmg', name: 'Scrap SMG', cls: 'SMG', cat: 'Scavenged', slot: 'primary', dmg: 22, head: 1.8, rpm: 880, auto: true, mag: 36, reserve: 216, reload: 1.9, spread: 0.046, adsSpread: 0.012, recoil: 0.008, adsFov: 62, speedMul: 1.05, sound: 'smg', model: 'uzi', apoc: 'SMG', apocScale: 0.5, desc: 'Garage-built bullet hose with a long 36 round mag.' },
+  scshotgun: { id: 'scshotgun', name: 'Sawn-Off', cls: 'Shotgun', cat: 'Scavenged', slot: 'primary', dmg: 21, pellets: 10, head: 1.5, rpm: 140, auto: false, mag: 4, reserve: 36, reload: 2.4, spread: 0.11, adsSpread: 0.085, recoil: 0.05, adsFov: 68, speedMul: 1.02, sound: 'shotgun', model: 'shotgun', apoc: 'Shotgun', apocScale: 0.56, desc: 'Sawn-off with a bike-grip stock. Devastating up close, useless far away.' },
+  scpistol: { id: 'scpistol', name: 'Bayonet Pistol', cls: 'Pistol', cat: 'Scavenged', slot: 'secondary', dmg: 30, head: 2, rpm: 380, auto: false, mag: 10, reserve: 60, reload: 1.5, spread: 0.032, adsSpread: 0.008, recoil: 0.022, adsFov: 66, speedMul: 1.07, sound: 'pistol', model: 'pistol', apoc: 'Pistol', apocScale: 0.42, desc: 'Sidearm with a combat knife strapped under the barrel.' },
+
+  // ---- Melee (V or F). Also from the Zombie Apocalypse Kit.
+  // swing = seconds per attack, hitAt = when in the swing it connects, range = metres, cleave = how many it can hit
+  knife: { id: 'knife', name: 'Combat Knife', cls: 'Knife', slot: 'melee', dmg: 200, swing: 0.45, hitAt: 0.38, range: 2.0, cleave: 1, style: 'stab', apoc: 'Knife', apocScale: 0.6, desc: 'Fastest swing. One stab drops early zombies and any soldier.' },
+  axe: { id: 'axe', name: 'Fire Axe', cls: 'Knife', slot: 'melee', dmg: 320, swing: 0.7, hitAt: 0.45, range: 2.3, cleave: 2, style: 'chop', heavy: true, apoc: 'Axe', apocScale: 0.55, desc: 'Overhead chop that splits two zombies at once.' },
+  spear: { id: 'spear', name: 'Spear', cls: 'Knife', slot: 'melee', dmg: 230, swing: 0.6, hitAt: 0.42, range: 3.3, cleave: 2, style: 'thrust', apoc: 'Spear', apocScale: 0.55, desc: 'Longest reach. Skewers two in a line.' },
+  batbarbed: { id: 'batbarbed', name: 'Barbed Bat', cls: 'Knife', slot: 'melee', dmg: 260, swing: 0.62, hitAt: 0.45, range: 2.4, cleave: 3, style: 'swing', heavy: true, apoc: 'WoodenBat_Barbed', apocScale: 0.6, desc: 'Barbed-wire bat. Wide swing hits up to three.' },
+  batsaw: { id: 'batsaw', name: 'Saw Bat', cls: 'Knife', slot: 'melee', dmg: 285, swing: 0.66, hitAt: 0.45, range: 2.4, cleave: 3, style: 'swing', heavy: true, apoc: 'WoodenBat_Saw', apocScale: 0.6, desc: 'A bat with a circular saw blade bolted on.' },
+  guitar: { id: 'guitar', name: 'Electric Guitar', cls: 'Knife', slot: 'melee', dmg: 400, swing: 0.85, hitAt: 0.5, range: 2.6, cleave: 4, style: 'chop', heavy: true, apoc: 'Guitar', apocScale: 0.5, desc: 'Slowest swing, biggest hit. Flattens a whole crowd.' },
 };
 
 // Grenades: how many you spawn with, fuse time, blast radius
@@ -68,8 +81,10 @@ export const GRENADES = {
   flash: { count: 2, fuse: 1.4, radius: 14, blind: 3.2, key: 'Q' },
 };
 
-export const PRIMARIES = ['tavor', 'ak47', 'scar', 'uzi', 'mp5', 'negev', 'm24', 'svd', 'm1014', 'aa12', 'm870'];
-export const SECONDARIES = ['jericho', 'glock'];
+export const PRIMARIES = ['tavor', 'ak47', 'scar', 'uzi', 'mp5', 'negev', 'm24', 'svd', 'm1014', 'aa12', 'm870', 'scrifle', 'scsmg', 'scshotgun'];
+export const SECONDARIES = ['jericho', 'glock', 'scpistol'];
+export const SCAVENGED = ['scrifle', 'scsmg', 'scshotgun', 'scpistol'];
+export const MELEE = ['knife', 'axe', 'spear', 'batbarbed', 'batsaw', 'guitar'];
 
 export const RARITY = {
   Common: '#9aa3ad', Uncommon: '#4fbf6a', Rare: '#3d8bff', Epic: '#a463ff', Legendary: '#ffb020', Mythic: '#4de8ff',
@@ -125,7 +140,7 @@ export const CHALLENGES = [
   { id: 'c_shotgun50', name: 'Close Quarters', desc: 'Get 50 shotgun kills', stat: 'kills_Shotgun', target: 50, reward: 'w:bloodmoon' },
   { id: 'c_uav5', name: 'Eyes in the Sky', desc: 'Call in 5 UAVs', stat: 'uavs', target: 5, reward: 'o:ghillie' },
   { id: 'c_lmg100', name: 'Suppressor', desc: 'Get 100 LMG kills', stat: 'kills_LMG', target: 100, reward: 'o:arcticops' },
-  { id: 'c_knife20', name: 'Cold Steel', desc: 'Get 20 knife kills', stat: 'kills_Knife', target: 20, reward: 'o:hunter' },
+  { id: 'c_knife20', name: 'Cold Steel', desc: 'Get 20 melee kills', stat: 'kills_Knife', target: 20, reward: 'o:hunter' },
   { id: 'c_wave10', name: 'Holdout', desc: 'Reach wave 10 in Zombies', stat: 'bestWave', target: 10, reward: 'w:toxic' },
   { id: 'c_wave15', name: 'Last Stand', desc: 'Reach wave 15 in Zombies', stat: 'bestWave', target: 15, reward: 'o:nightops' },
   { id: 'c_pvp50', name: 'Frontline', desc: 'Get 50 kills in Team Deathmatch', stat: 'pvpKills', target: 50, reward: 'w:cobalt' },
@@ -145,4 +160,4 @@ export const ZOMBIES = {
 
 export const SQUAD_NAMES = ['Viper', 'Ghost', 'Hawk', 'Ranger', 'Atlas', 'Nomad', 'Raven', 'Saber', 'Bishop', 'Cobra', 'Falcon', 'Reaper', 'Wolf', 'Titan', 'Onyx', 'Specter', 'Jackal', 'Mako', 'Rook', 'Blaze', 'Havoc', 'Kodiak'];
 export const START_TICKETS = 15;   // shared squad lives in Zombies
-export const BOT_GUNS = ['ak47', 'tavor', 'scar', 'uzi', 'mp5', 'negev', 'm1014', 'm870', 'svd', 'm24'];
+export const BOT_GUNS = ['ak47', 'tavor', 'scar', 'uzi', 'mp5', 'negev', 'm1014', 'm870', 'svd', 'm24', 'scrifle', 'scsmg'];

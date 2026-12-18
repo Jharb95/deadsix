@@ -1,6 +1,6 @@
 // Main menu: play setup, loadout, armory (skins), challenges, settings, credits + 3D operator preview
 import * as THREE from 'three';
-import { TEAMS, WEAPONS, PRIMARIES, SECONDARIES, WEAPON_SKINS, OPERATOR_SKINS, CHALLENGES, RARITY, KILLSTREAKS, MODES } from './config.js';
+import { TEAMS, WEAPONS, PRIMARIES, SECONDARIES, SCAVENGED, MELEE, WEAPON_SKINS, OPERATOR_SKINS, CHALLENGES, RARITY, KILLSTREAKS, MODES } from './config.js';
 import { MAPS, MAP_LIST } from './maps.js';
 import { createOperator, applyOperatorSkin, playAction, poseOperatorArms, gunHoldOffset } from './characters.js';
 import { buildGunModel } from './weapons.js';
@@ -58,7 +58,8 @@ export class MenuPreview {
 
   setSkin(team, skin) { if (this.op) applyOperatorSkin(this.op, team, skin); }
 
-  setGun(id, skin) {
+  // id = gun the operator holds; showId = item in the big spinning showcase (defaults to the same gun)
+  setGun(id, skin, showId) {
     if (this.gun) this.op.root.remove(this.gun);
     this.gun = buildGunModel(id, skin);
     this.gun.position.copy(gunHoldOffset(WEAPONS[id].cls));
@@ -67,10 +68,13 @@ export class MenuPreview {
     // big spinning showcase copy for the loadout / armory screens
     if (this.showcase) this.scene.remove(this.showcase);
     this.showcase = new THREE.Group();
-    const big = buildGunModel(id, skin);
-    big.scale.setScalar(1.9);
-    big.rotation.y = Math.PI / 2;
-    this.showcase.add(big);
+    const sid = showId || id;
+    const big = buildGunModel(sid, sid === id ? skin : getWeaponSkin(sid));
+    // centre it on its own length so long melee weapons spin in place
+    const bb = new THREE.Box3().setFromObject(big), len = bb.max.z - bb.min.z, sc = Math.min(1.9, 1.55 / Math.max(0.1, len));
+    big.position.z = -(bb.min.z + bb.max.z) / 2;
+    const spin = new THREE.Group(); spin.add(big); spin.scale.setScalar(sc); spin.rotation.y = Math.PI / 2;
+    this.showcase.add(spin);
     this.showcase.position.set(0, 1.45, 1.4);
     this.showcase.visible = this.mode === 'gun';
     this.scene.add(this.showcase);
@@ -139,8 +143,9 @@ export class Menu {
   refreshPreview() {
     const p = getProfile();
     const gun = this.tab === 'armory' && this.armoryTab === 'weapon' ? this.skinGun : p.loadout.primary;
+    const show = this.tab === 'loadout' && this.showItem && WEAPONS[this.showItem] ? this.showItem : null;
     if (!this.preview.op) this.preview.build(p.team, p.operatorSkin, gun, getWeaponSkin(gun));
-    else { this.preview.setTeam(p.team); this.preview.setSkin(p.team, p.operatorSkin); this.preview.setGun(gun, getWeaponSkin(gun)); }
+    else { this.preview.setTeam(p.team); this.preview.setSkin(p.team, p.operatorSkin); this.preview.setGun(gun, getWeaponSkin(gun), show); }
     document.documentElement.style.setProperty('--team', TEAMS[p.team].css);
     $('menuTeam').textContent = TEAMS[p.team].name;
     $('menuName').textContent = p.name;
@@ -181,8 +186,12 @@ export class Menu {
       const dmg = Math.min(1, (w.dmg * (w.pellets || 1)) / 140), rate = Math.min(1, w.rpm / 1000), mob = Math.min(1, (w.speedMul - 0.8) / 0.3), cap = Math.min(1, w.mag / 100);
       return [['Damage', dmg], ['Fire rate', rate], ['Mobility', mob], ['Magazine', cap]].map(([n, v]) => `<div class="bar"><span>${n}</span><i style="width:${Math.round(v * 100)}%"></i></div>`).join('');
     };
-    const list = (ids, slot) => ids.map((id) => { const w = WEAPONS[id]; return `<button class="gun ${p.loadout[slot] === id ? 'on' : ''}" data-gun="${id}" data-slot="${slot}"><div class="gunHead"><b>${esc(w.name)}</b><em>${w.cls}</em></div><span>${esc(w.desc)}</span>${stat(w)}</button>`; }).join('');
-    return `<h2>Loadout</h2><h3>Primary</h3><div class="guns">${list(PRIMARIES, 'primary')}</div><h3>Secondary</h3><div class="guns">${list(SECONDARIES, 'secondary')}</div>`;
+    const mstat = (w) => [['Damage', Math.min(1, w.dmg / 400)], ['Speed', Math.min(1, 0.3 / w.swing)], ['Reach', Math.min(1, w.range / 3.4)], ['Cleave', Math.min(1, w.cleave / 4)]].map(([n, v]) => `<div class="bar"><span>${n}</span><i style="width:${Math.round(v * 100)}%"></i></div>`).join('');
+    const card = (id) => { const w = WEAPONS[id], slot = w.slot, melee = slot === 'melee'; return `<button class="gun ${p.loadout[slot] === id ? 'on' : ''}" data-gun="${id}" data-slot="${slot}"><div class="gunHead"><b>${esc(w.name)}</b><em>${melee ? 'Melee' : w.cls}${w.cat && slot === 'secondary' ? ' · Secondary' : w.cat ? ' · Primary' : ''}</em></div><span>${esc(w.desc)}</span>${melee ? mstat(w) : stat(w)}</button>`; };
+    const std = (ids) => ids.filter((id) => !SCAVENGED.includes(id));
+    return `<h2>Loadout</h2><h3>Primary</h3><div class="guns">${std(PRIMARIES).map(card).join('')}</div><h3>Secondary</h3><div class="guns">${std(SECONDARIES).map(card).join('')}</div>
+      <h3>Scavenged <small>Zombie Apocalypse Kit · fill your primary or secondary</small></h3><div class="guns">${SCAVENGED.map(card).join('')}</div>
+      <h3>Melee <small>press V or F</small></h3><div class="guns">${MELEE.map(card).join('')}</div>`;
   }
 
   // ---------- ARMORY
@@ -193,7 +202,7 @@ export class Menu {
     if (this.armoryTab === 'weapon') {
       const cur = getWeaponSkin(this.skinGun);
       return `<h2>Armory</h2>${tabs}
-      <div class="pills small">${PRIMARIES.concat(SECONDARIES).map((id) => `<button class="pill ${this.skinGun === id ? 'on' : ''}" data-skingun="${id}">${esc(WEAPONS[id].name)}</button>`).join('')}</div>
+      <div class="pills small">${PRIMARIES.concat(SECONDARIES).filter((id) => !SCAVENGED.includes(id)).map((id) => `<button class="pill ${this.skinGun === id ? 'on' : ''}" data-skingun="${id}">${esc(WEAPONS[id].name)}</button>`).join('')}</div>
       <div class="skins">${WEAPON_SKINS.map((s) => { const key = 'w:' + s.id, un = isUnlocked(key); return `<button class="skin ${cur === s.id ? 'on' : ''} ${un ? '' : 'locked'}" data-wskin="${s.id}" style="--r:${RARITY[s.rarity]}"><img alt="" src="${skinSwatch(s.id)}"><b>${esc(s.name)}</b><em>${un ? s.rarity : esc(lockText(key))}</em></button>`; }).join('')}</div>`;
     }
     return `<h2>Armory</h2>${tabs}
@@ -236,7 +245,7 @@ export class Menu {
     <label class="check"><input id="setFps" type="checkbox" ${s.showFps ? 'checked' : ''}> Show FPS counter</label>
     <label class="check"><input id="setVoice" type="checkbox" ${s.voice ? 'checked' : ''}> Killstreak announcer voice</label>
     <h3>Controls</h3>
-    <div class="keys">${[['WASD', 'Move'], ['Mouse', 'Aim'], ['Left click', 'Shoot'], ['Right click', 'Aim down sights'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['C / Ctrl', 'Crouch'], ['R', 'Reload'], ['1 / 2 / wheel', 'Switch weapon'], ['V or F', 'Knife'], ['G', 'Frag grenade'], ['Q', 'Flashbang'], ['L', 'Change loadout'], ['3 / 4 / 5', 'Killstreaks'], ['Tab', 'Scoreboard'], ['Esc or P', 'Pause']].map(([k, v]) => `<div><kbd>${k}</kbd><span>${v}</span></div>`).join('')}</div>
+    <div class="keys">${[['WASD', 'Move'], ['Mouse', 'Aim'], ['Left click', 'Shoot'], ['Right click', 'Aim down sights'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['C / Ctrl', 'Crouch'], ['R', 'Reload'], ['1 / 2 / wheel', 'Switch weapon'], ['V or F', 'Melee'], ['G', 'Frag grenade'], ['Q', 'Flashbang'], ['L', 'Change loadout'], ['3 / 4 / 5', 'Killstreaks'], ['Tab', 'Scoreboard'], ['Esc or P', 'Pause']].map(([k, v]) => `<div><kbd>${k}</kbd><span>${v}</span></div>`).join('')}</div>
     ${isDev() ? `<h3>Developer</h3>
     <p class="sub">Dev mode is on. Press \` in a match for the debug menu.</p>
     <div class="row"><button class="ghost" data-act="unlockall">Unlock all skins</button><button class="ghost danger" data-act="reset">Reset progress</button></div>` : ''}
@@ -249,7 +258,7 @@ export class Menu {
     <p><b>Engine</b> three.js r187 (MIT licence).</p>
     <p><b>Operators</b> Soldier.glb from the three.js examples (Mixamo character and animations).</p>
     <p><b>Modes</b> Zombies lobbies hold 4 players; Team Deathmatch lobbies hold 12 (6v6). Until online play is added, AI bots fill every empty slot.</p>
-    <p><b>Zombies</b> "Zombie Apocalypse Kit" by Quaternius (CC0, quaternius.com). Thank you!</p>
+    <p><b>Zombies, scavenged weapons, melee weapons and street props</b> "Zombie Apocalypse Kit" by Quaternius (CC0, quaternius.com). Thank you!</p>
     <p><b>Guns</b> "CC0 Flat Guns West" and "CC0 Flat Guns East" by Pichuliru (CC0, itch.io). Thank you!</p>
     <p><b>Grass texture</b> "Dark grass" from OpenGameArt.org, CC-BY 3.0 (via the three.js examples).</p>
     <p><b>Brick, hardwood, checker floor and crate textures</b> from the three.js examples textures folder.</p>
@@ -266,7 +275,7 @@ export class Menu {
     else if (d.team) { p.team = d.team; saveProfile(); this.show('play'); }
     else if (d.map) { p.map = d.map; saveProfile(); this.show('play'); }
     else if (d.act === 'deploy') { this.cb.deploy(p.map, p.team, p.mode); }
-    else if (d.gun) { p.loadout[d.slot] = d.gun; this.skinGun = d.gun; saveProfile(); this.show('loadout'); }
+    else if (d.gun) { p.loadout[d.slot] = d.gun; this.showItem = d.gun; if (d.slot !== 'melee' && !SCAVENGED.includes(d.gun)) this.skinGun = d.gun; saveProfile(); this.show('loadout'); }
     else if (d.armory) { this.armoryTab = d.armory; this.show('armory'); }
     else if (d.skingun) { this.skinGun = d.skingun; this.show('armory'); }
     else if (d.wskin) { if (!isUnlocked('w:' + d.wskin)) return; p.weaponSkins[this.skinGun] = d.wskin; saveProfile(); this.show('armory'); }

@@ -144,3 +144,9 @@ export function sfxFlashbang(vol = 1) {
 export function sfxRing(strength = 1) { if (!ctx) return; const t = ctx.currentTime; tone(t, 2.5 * strength, { freq: 3400, gain: 0.12 * strength, attack: 0.05 }); }
 export function sfxTargetDown() { if (!ctx) return; const t = ctx.currentTime; noise(t, 0.25, { type: 'bandpass', freq: 400, q: 1.5, gain: 0.5 }); tone(t + 0.12, 0.12, { type: 'triangle', freq: 180, gain: 0.3 }); }
 export function sfxTargetUp() { if (!ctx) return; const t = ctx.currentTime; noise(t, 0.3, { type: 'bandpass', freq: 1200, q: 3, gain: 0.25, attack: 0.05 }); tone(t + 0.25, 0.08, { type: 'square', freq: 500, gain: 0.12 }); }
+// zombie digging out of the ground / smashing through a window
+export function sfxDirt(vol = 0.6) { if (!ctx || vol < 0.03) return; const t = ctx.currentTime; noise(t, 0.6, { type: 'lowpass', freq: 380, gain: vol * 0.9, attack: 0.08 }); noise(t + 0.25, 0.35, { type: 'bandpass', freq: 900, q: 1.2, gain: vol * 0.35 }); tone(t, 0.4, { freq: 70, to: 40, gain: vol * 0.5 }); }
+// heavy melee swing (axe, bats, guitar)
+export function sfxSwing(heavy = false) { if (!ctx) return; const t = ctx.currentTime; noise(t, heavy ? 0.3 : 0.18, { type: 'bandpass', freq: heavy ? 700 : 1500, q: 1.3, gain: 0.55, attack: 0.04, sweepTo: heavy ? 2200 : 5000 }); }
+export function sfxThud(vol = 0.7) { if (!ctx) return; const t = ctx.currentTime; tone(t, 0.14, { freq: 140, to: 60, gain: vol * 0.6 }); noise(t, 0.1, { type: 'lowpass', freq: 600, gain: vol * 0.5 }); }
+export function sfxStrum() { if (!ctx) return; const t = ctx.currentTime; [196, 247, 294, 392].forEach((f, i) => tone(t + i * 0.012, 0.5, { type: 'sawtooth', freq: f, gain: 0.07 })); }

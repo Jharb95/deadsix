@@ -79,6 +79,98 @@ function makeTemplate(scene) {
 
 export function hasGunModel(name) { return !!templates[name]; }
 
+// ---------- Zombie Apocalypse Kit weapons (Quaternius, CC0) ----------
+// These come with the hand grip at the origin and the business end pointing +Z.
+export const APOC_FILES = {
+  Pistol: 90255, SMG: 174144, Rifle: 140144, Shotgun: 98960,
+  Knife: 54165, Axe: 54156, Spear: 199312, WoodenBat_Barbed: 150135, WoodenBat_Saw: 103078, Guitar: 172385,
+};
+export const APOC_BYTES = Object.values(APOC_FILES).reduce((a, b) => a + b, 0);
+// muzzle + top of the receiver, in the kit's own units (measured from the models)
+const APOC_GUNS = {
+  Pistol: { muzzle: [0, 0.15, 0.51], top: [0, 0.22, 0.2], pistol: true },
+  SMG: { muzzle: [0, 0.2, 0.79], top: [0, 0.28, 0.05], compact: true },
+  Rifle: { muzzle: [0, 0.21, 1.02], top: [0, 0.28, 0.2] },
+  Shotgun: { muzzle: [0, 0.16, 0.97], top: [0, 0.22, 0.55] },
+};
+const apocRaw = {};
+const melee = {};
+
+export function loadApocModels(onBytes) {
+  const loader = new GLTFLoader();
+  const loaded = {};
+  const report = () => onBytes && onBytes(Object.values(loaded).reduce((a, b) => a + b, 0), APOC_BYTES);
+  return Promise.all(Object.keys(APOC_FILES).map((name) => new Promise((res) => {
+    const done = () => { loaded[name] = APOC_FILES[name]; report(); res(); };
+    loader.load(`assets/apoc/${name}.gltf.json`, (g) => {
+      g.scene.updateMatrixWorld(true);
+      const parts = [];
+      g.scene.traverse((o) => { if (o.isMesh) { const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld); parts.push({ geo, mat: o.material }); } });
+      apocRaw[name] = parts;
+      done();
+    }, (e) => { loaded[name] = Math.min(e.loaded, APOC_FILES[name]); report(); }, () => { console.warn('apoc weapon missing', name); done(); });
+  })));
+}
+
+// Turn a kit gun into the same template format the Flat Guns use (grip at GRIP, muzzle -Z)
+function apocGunTemplate(name, scale) {
+  const key = 'apoc:' + name + ':' + scale;
+  if (templates[key]) return key;
+  const raw = apocRaw[name], spec = APOC_GUNS[name];
+  if (!raw || !spec) return null;
+  const xf = new THREE.Matrix4().makeTranslation(GRIP.x, GRIP.y, GRIP.z)
+    .multiply(new THREE.Matrix4().makeRotationY(Math.PI)).multiply(new THREE.Matrix4().makeScale(scale, scale, scale));
+  const box = new THREE.Box3(), meshes = [];
+  for (const p of raw) {
+    const geo = p.geo.clone().applyMatrix4(xf);
+    geo.computeBoundingBox(); box.union(geo.boundingBox);
+    meshes.push({ geo, mats: [p.mat] });
+  }
+  const pt = (a) => new THREE.Vector3(...a).applyMatrix4(xf);
+  const mz = pt(spec.muzzle), top = pt(spec.top);
+  const left = spec.pistol ? new THREE.Vector3(-0.012, GRIP.y - 0.01, GRIP.z + 0.01)
+    : new THREE.Vector3(0, top.y - (spec.compact ? 0.065 : 0.075), GRIP.z + (mz.z - GRIP.z) * (spec.compact ? 0.5 : 0.52));
+  let frontTop = -1, rearTop = -1;
+  for (const m of meshes) {
+    const pa = m.geo.attributes.position;
+    for (let i = 0; i < pa.count; i++) {
+      const z = pa.getZ(i), y = pa.getY(i), x = pa.getX(i);
+      if (Math.abs(x) > 0.03) continue;
+      if (z < top.z - 0.05 && z > top.z - 0.25 && y > frontTop) frontTop = y;
+      if (z > top.z + 0.05 && z < top.z + 0.2 && y > rearTop) rearTop = y;
+    }
+  }
+  const leftWrist = spec.pistol ? left.clone().add(new THREE.Vector3(-0.03, -0.03, 0.06)) : left.clone().add(new THREE.Vector3(-0.015, -0.035, spec.compact ? 0.1 : 0.08));
+  templates[key] = { meshes, muzzle: mz, left, leftWrist, frontTop, rearTop, sightY: top.y + (spec.pistol ? 0.012 : 0.032), top, box, pistol: !!spec.pistol, compact: !!spec.compact, noCamo: true };
+  return key;
+}
+
+// Real-model build for a kit gun (null if the file didn't load)
+export function buildApocGun(name, scale) {
+  const key = apocGunTemplate(name, scale);
+  return key ? buildRealGun(key, null, null, 1) : null;
+}
+
+// Melee weapon: a Group with the grip at the origin and the business end pointing -Z.
+// userData.len = length of the weapon in metres
+export function buildMeleeModel(name, scale) {
+  const raw = apocRaw[name];
+  if (!raw) return null;
+  const key = name + ':' + scale;
+  if (!melee[key]) {
+    const xf = new THREE.Matrix4().makeRotationY(Math.PI).multiply(new THREE.Matrix4().makeScale(scale, scale, scale));
+    const box = new THREE.Box3();
+    const parts = raw.map((p) => { const geo = p.geo.clone().applyMatrix4(xf); geo.computeBoundingBox(); box.union(geo.boundingBox); return { geo, mat: p.mat }; });
+    melee[key] = { parts, box };
+  }
+  const t = melee[key];
+  const g = new THREE.Group();
+  for (const p of t.parts) { const m = new THREE.Mesh(p.geo, p.mat); m.castShadow = true; g.add(m); }
+  g.userData.len = t.box.max.z - t.box.min.z;
+  g.userData.box = t.box;
+  return g;
+}
+
 // ---------- skins on real models ----------
 // Materials named Flat_Black (fine details), White and Brass keep their colour; everything else gets the camo.
 const KEEP = /Flat_Black$|White|Brass/i;
@@ -118,7 +210,7 @@ export function buildRealGun(name, skinId, skinMat, scale = 1) {
   const outer = new THREE.Group();
   const g = new THREE.Group();
   outer.add(g);
-  const camo = skinId && skinId !== 'factory' ? triplanar(skinId, skinMat) : null;
+  const camo = !t.noCamo && skinId && skinId !== 'factory' ? triplanar(skinId, skinMat) : null;
   const gold = skinId === 'gold';
   for (const { geo, mats } of t.meshes) {
     const list = mats.map((m) => {

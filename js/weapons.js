@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { WEAPONS } from './config.js';
 import { weaponSkinMaterial, flashTexture, TEX } from './textures.js';
-import { buildRealGun, hasGunModel } from './guns.js';
+import { buildRealGun, hasGunModel, buildApocGun, buildMeleeModel } from './guns.js';
 
 const MAT = {
   metal: new THREE.MeshStandardMaterial({ color: 0x1d1f22, metalness: 0.65, roughness: 0.42 }),
@@ -78,6 +78,11 @@ const gunCache = new Map();
 export function buildGunModel(weaponId, skinId) {
   const def = WEAPONS[weaponId];
   const skin = def.oneShot ? 'gold' : skinId || 'factory';
+  if (def.slot === 'melee') return buildMeleeShowcase(weaponId);
+  if (def.apoc) {
+    const g = buildApocGun(def.apoc, def.apocScale || 0.5);
+    if (g) { if (def.cls !== 'Pistol') addRedDot(g, def.dotRaise || 0); return g; }
+  }
   if (def.gun && hasGunModel(def.gun)) {
     const g = buildRealGun(def.gun, skin, weaponSkinMaterial(skin), def.gunScale || 1);
     if (def.scope) addScope(g);
@@ -85,6 +90,28 @@ export function buildGunModel(weaponId, skinId) {
     return g;
   }
   return buildBlockGun(weaponId, skin);
+}
+
+// Melee weapon as a menu / third-person item: pointing -Z with the grip at the usual hand spot
+function buildMeleeShowcase(id) {
+  const def = WEAPONS[id];
+  const g = new THREE.Group();
+  const m = buildMeleeModel(def.apoc, def.apocScale || 0.5);
+  if (m) { m.position.set(0, -0.07, 0.03); g.add(m); g.userData.len = m.userData.len; }
+  else { const k = knifeMesh(); k.position.set(0, -0.07, 0.03); g.add(k); g.userData.len = 0.3; }
+  g.userData.muzzle = new THREE.Vector3(0, -0.07, -0.3);
+  g.userData.left = new THREE.Vector3(-0.02, -0.09, 0.1);
+  g.userData.melee = true;
+  return g;
+}
+
+function knifeMesh() {
+  const k = new THREE.Group();
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.035, 0.2), MAT.blade); blade.position.z = -0.12;
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.05, 4), MAT.blade); tip.rotation.x = -Math.PI / 2; tip.position.z = -0.245; tip.scale.set(0.6, 1, 1);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.035, 0.11), MAT.dark); handle.position.z = 0.03;
+  k.add(blade, tip, handle);
+  return k;
 }
 
 // Simple scope for sniper rifles, sitting on the model's top rail
@@ -160,6 +187,15 @@ function makeArm(hand, elbow, sleeve, glove) {
   return g;
 }
 
+// Melee animation keyframes: [t, x, y, z, rotX, rotY, rotZ] in view space (hand position + weapon angle)
+const MELEE_KEYS = {
+  stab: [[0, 0.26, -0.2, -0.36, -0.2, 0.9, -0.6], [0.5, 0.06, -0.12, -0.5, -0.15, 0.1, -0.4], [1, -0.14, -0.2, -0.38, -0.2, -0.7, -0.2]],
+  thrust: [[0, 0.24, -0.34, -0.14, 0.08, 0.05, 0], [0.32, 0.24, -0.27, -0.02, 0.12, 0.06, 0], [0.5, 0.1, -0.2, -0.62, -0.02, 0.03, 0], [0.75, 0.12, -0.22, -0.5, 0, 0.03, 0], [1, 0.24, -0.45, -0.14, 0.1, 0.05, 0]],
+  swing: [[0, 0.3, -0.5, -0.42, 0.1, 0, -0.5], [0.32, 0.36, -0.12, -0.5, 0.15, 0, -0.75], [0.52, 0.05, -0.28, -0.56, -0.5, 0.15, 0.6], [0.75, -0.28, -0.38, -0.52, -0.9, 0.1, 1.5], [1, -0.1, -0.82, -0.42, -1.0, 0, 1.3]],
+  chop: [[0, 0.24, -0.58, -0.45, 0.15, 0, -0.2], [0.35, 0.2, -0.04, -0.5, 0.35, 0, -0.25], [0.56, 0.08, -0.3, -0.62, -1.15, 0, -0.1], [0.8, 0.06, -0.5, -0.58, -1.5, 0, -0.05], [1, 0.15, -0.88, -0.45, -1.4, 0, 0]],
+};
+const _elbow = new THREE.Vector3();
+
 export class ViewModel {
   constructor() {
     this.scene = new THREE.Scene();
@@ -180,14 +216,11 @@ export class ViewModel {
     this.flash.scale.setScalar(0.22);
     this.flash.visible = false;
     this.flashT = 0;
-    // knife
-    this.knife = new THREE.Group();
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.035, 0.2), MAT.blade); blade.position.z = -0.12;
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.05, 4), MAT.blade); tip.rotation.x = -Math.PI / 2; tip.position.z = -0.245; tip.scale.set(0.6, 1, 1);
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.035, 0.11), MAT.dark); handle.position.z = 0.03;
-    this.knife.add(blade, tip, handle);
-    this.knife.visible = false;
-    this.scene.add(this.knife);
+    // melee weapon (knife, axe, spear, bats, guitar) — swung from a pivot at the right hand
+    this.meleeRoot = new THREE.Group();
+    this.meleeRoot.visible = false;
+    this.scene.add(this.meleeRoot);
+    this.setMelee('knife');
     this.state = { x: 0.19, y: -0.2, z: -0.58, rx: 0, ry: 0, rz: 0 };
     this.sway = { x: 0, y: 0 };
     this.weaponId = null;
@@ -215,6 +248,26 @@ export class ViewModel {
     this.compact = !!gun.userData.compact;
   }
 
+  setMelee(id) {
+    const def = WEAPONS[id] || WEAPONS.knife;
+    this.meleeDef = def;
+    while (this.meleeRoot.children.length) this.meleeRoot.remove(this.meleeRoot.children[0]);
+    const m = buildMeleeModel(def.apoc, def.apocScale || 0.5) || knifeMesh();
+    const inner = new THREE.Group();
+    inner.add(m);
+    // stab / thrust: point forward; swing / chop: point up out of the fist
+    if (def.style === 'swing' || def.style === 'chop') inner.rotation.x = Math.PI / 2;
+    this.meleeRoot.add(inner);
+    const fist = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.065, 0.075), this.glove);
+    this.meleeRoot.add(fist);
+    if (!this.meleeArm) {
+      // forearm from the fist back to an elbow just off the bottom-right of the screen
+      this.meleeArm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 1), this.sleeve);
+      this.meleeArm.visible = false;
+      this.scene.add(this.meleeArm);
+    }
+  }
+
   muzzleFlash() { this.flashT = 0.05; this.flash.material.rotation = Math.random() * 6; this.flash.scale.setScalar(0.16 + Math.random() * 0.12); }
 
   // p: { ads 0..1, bob, moving, sprint, kick, reload 0..1|-1, swap 0..1, melee 0..1|-1, lookDX, lookDY, scoped }
@@ -222,7 +275,7 @@ export class ViewModel {
     const def = this.def || {};
     const pistol = def.cls === 'Pistol' || def.oneShot;
     const hip = pistol ? { x: 0.17, y: -0.17, z: -0.5 } : this.compact ? { x: 0.16, y: -0.165, z: -0.46 } : { x: 0.19, y: -0.2, z: -0.58 };
-    const ads = { x: 0, y: -(this.sightY || 0.06), z: pistol ? -0.55 : this.compact ? -0.4 : -0.46 };
+    const ads = { x: 0, y: -(this.sightY || 0.06), z: def.adsZ ?? (pistol ? -0.55 : this.compact ? -0.4 : -0.46) };
     const a = p.ads;
     let tx = hip.x + (ads.x - hip.x) * a, ty = hip.y + (ads.y - hip.y) * a, tz = hip.z + (ads.z - hip.z) * a;
     let rx = 0, ry = 0, rz = 0;
@@ -232,7 +285,7 @@ export class ViewModel {
     tz += p.kick * 0.05; rx += p.kick * 0.12;
     if (p.reload >= 0) { const r = Math.sin(Math.min(1, p.reload) * Math.PI); rz += r * 0.6; rx += r * 0.3; ty -= r * 0.08; }
     if (p.swap > 0) { ty -= p.swap * 0.35; rx -= p.swap * 0.6; }
-    if (p.melee >= 0) ty -= Math.sin(p.melee * Math.PI) * 0.3;
+    if (p.melee >= 0) ty -= Math.sin(Math.min(1, p.melee) * Math.PI) * (this.meleeDef && this.meleeDef.heavy ? 0.5 : 0.3);
     this.sway.x += ((-p.lookDX * 0.0006) - this.sway.x) * Math.min(1, dt * 10);
     this.sway.y += ((p.lookDY * 0.0006) - this.sway.y) * Math.min(1, dt * 10);
     ry += this.sway.x * (1 - a * 0.7); rx += this.sway.y * (1 - a * 0.7);
@@ -242,13 +295,25 @@ export class ViewModel {
     this.holder.position.set(s.x, s.y, s.z);
     this.holder.rotation.set(s.rx, s.ry, s.rz);
     this.holder.visible = !p.scoped;
-    // knife swing
+    // melee swing
     if (p.melee >= 0) {
-      this.knife.visible = true;
-      const m = p.melee;
-      this.knife.position.set(0.25 - m * 0.4, -0.12 + Math.sin(m * Math.PI) * 0.05, -0.35 - Math.sin(m * Math.PI) * 0.12);
-      this.knife.rotation.set(-0.2, 0.9 - m * 1.6, -0.6 + m * 0.4);
-    } else this.knife.visible = false;
+      this.meleeRoot.visible = true;
+      const keys = MELEE_KEYS[(this.meleeDef && this.meleeDef.style) || 'stab'];
+      const m = Math.min(1, p.melee);
+      let i = 0; while (i < keys.length - 2 && m > keys[i + 1][0]) i++;
+      const a = keys[i], b = keys[i + 1], f = (m - a[0]) / (b[0] - a[0]), e = f * f * (3 - 2 * f);
+      const L = (k) => a[k] + (b[k] - a[k]) * e;
+      this.meleeRoot.position.set(L(1), L(2), L(3));
+      this.meleeRoot.rotation.set(L(4), L(5), L(6), 'YXZ');
+      const hand = this.meleeRoot.position, elbow = _elbow.set(0.4, -0.62, 0.02);
+      const arm = this.meleeArm;
+      arm.visible = true;
+      arm.position.copy(hand).add(elbow).multiplyScalar(0.5);
+      arm.scale.z = Math.max(0.05, hand.distanceTo(elbow));
+      arm.lookAt(hand);
+    } else { this.meleeRoot.visible = false; if (this.meleeArm) this.meleeArm.visible = false; }
+    // big melee weapons: put the gun away for the middle of the swing
+    this.gunRoot.visible = !(p.melee >= 0.12 && p.melee <= 0.88 && this.meleeDef && this.meleeDef.style !== 'stab');
     if (this.flashT > 0) { this.flashT -= dt; this.flash.visible = true; } else this.flash.visible = false;
   }
 }
