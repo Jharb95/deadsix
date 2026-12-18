@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dead Six</title>
+<meta name="claude:search" content="Dead Six is a browser first-person shooter where a six-operator squad of blue IDF or red PLO soldiers fights waves of zombies across desert, village and warehouse maps. Players pick guns, equip camo and operator skins earned through challenges, and call in killstreaks such as a UAV minimap sweep, a health boost and a one-shot golden pistol. It plays like deadshot.io or a Call of Duty zombies mode, built with three.js.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Teko:wght@500;600&display=swap" rel="stylesheet">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+<style>
+:root{color-scheme:dark;--bg:#0b0f14;--ink:#e9eef2;--mute:#8d99a6;--team:#2f7bff;--gold:#ffd34d;--panel:rgba(12,17,23,.86);--line:rgba(255,255,255,.1)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:600 16px/1.4 Rajdhani,system-ui,sans-serif;overflow:hidden;user-select:none}
+#app{position:fixed;inset:0}#app canvas{display:block;width:100%;height:100%}
+h1,h2,h3{font-family:Teko,Rajdhani,sans-serif;font-weight:600;letter-spacing:.02em;margin:0;line-height:1.05}
+button{font:inherit;color:inherit;cursor:pointer}
+kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);border-radius:4px;padding:1px 6px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+
+<style>
+#loading{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,#1b2632,#07090c 70%);transition:opacity .5s}
+#loading.done{opacity:0;pointer-events:none}
+.logo{font:600 clamp(64px,12vw,132px)/.85 Teko,sans-serif;letter-spacing:.04em;text-align:center}
+.logo span{color:#c8342e}
+.loadBox{width:min(420px,80vw);margin:22px auto 0;text-align:center}
+.loadBar{height:6px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden}
+#loadFill{height:100%;width:0;background:linear-gradient(90deg,#2f7bff,#e23b3b);transition:width .2s}
+#loadText{margin-top:10px;color:var(--mute);font-size:14px}
+</style>
+<div id="loading"><div><div class="logo">DEAD <span>SIX</span></div><div class="loadBox"><div class="loadBar"><div id="loadFill"></div></div><div id="loadText">Starting up</div></div></div></div>
+
+<style>
+#menu{position:fixed;inset:0;display:none;pointer-events:none}
+#menu.on{display:block}
+#menu>*{pointer-events:auto}
+.topbar{position:absolute;z-index:2;pointer-events:none!important;left:0;right:0;top:0;display:flex;align-items:center;justify-content:space-between;padding:14px 22px;background:linear-gradient(#000a,transparent)}
+.topbar .logo{font-size:48px;text-align:left}
+.who{display:flex;gap:10px;align-items:center;font-size:18px}
+#menuTeam{background:var(--team);color:#fff;padding:2px 12px;border-radius:4px;font-family:Teko;font-size:22px}
+#menuNav{position:absolute;left:22px;top:110px;display:flex;flex-direction:column;gap:6px}
+#menuNav button{background:none;border:0;text-align:left;font:600 34px/1 Teko,sans-serif;color:rgba(255,255,255,.55);padding:4px 0 4px 14px;border-left:4px solid transparent;transition:color .15s}
+#menuNav button:hover{color:#fff}
+#menuNav button.on{color:#fff;border-left-color:var(--team)}
+#menuPanel{position:absolute;right:0;top:0;bottom:0;width:min(460px,100%);background:var(--panel);backdrop-filter:blur(8px);border-left:1px solid var(--line);padding:84px 26px 40px;overflow-y:auto}
+#menuPanel h2{font-size:46px;margin-bottom:12px}
+#menuPanel h3{font-size:24px;color:var(--mute);margin:20px 0 8px}#menuPanel h2+h3{margin-top:4px}
+.sub{color:var(--mute);margin:-4px 0 14px}
+.mode{display:flex;width:100%;text-align:left;justify-content:space-between;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-left:4px solid transparent;border-radius:6px;margin-bottom:8px;background:rgba(255,255,255,.04)}
+.mode>div{flex:1}.mode em{flex:none}
+.mode.on{border-left-color:var(--team);background:color-mix(in srgb,var(--team) 16%,#0000);border-color:color-mix(in srgb,var(--team) 60%,#0000)}
+.mode b{display:block;font-size:19px}.mode span{color:var(--mute);font-size:14px}.mode em{font-style:normal;color:var(--gold);font-size:14px;white-space:nowrap}
+.mode.off{opacity:.45;border-left-color:#555}
+.teams{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.teamBtn{padding:14px;border-radius:8px;border:2px solid transparent;background:color-mix(in srgb,var(--c) 22%,#0000);text-align:left}
+.teamBtn b{display:block;font:600 34px/1 Teko,sans-serif;color:var(--c)}.teamBtn span{color:var(--mute);font-size:14px}
+.teamBtn.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 38%,#0000)}
+.maps{display:grid;gap:8px}
+.mapCard{text-align:left;padding:12px 14px;border-radius:8px;border:2px solid transparent;background:linear-gradient(110deg,var(--a),var(--b));text-shadow:0 1px 3px #000;min-height:74px}
+.mapCard b{display:block;font:600 30px/1 Teko,sans-serif}.mapCard span{font-size:14px}
+.mapCard.on{border-color:#fff;box-shadow:0 0 0 2px var(--team)}
+.ksList{display:grid;gap:6px}
+.ksList div{display:flex;gap:12px;align-items:center;font-size:14px;color:var(--mute)}
+.ksList b{font:600 30px/1 Teko,sans-serif;color:var(--gold);width:28px;text-align:center}
+.ksList strong{color:var(--ink)}
+.deploy{display:block;width:100%;margin-top:22px;padding:14px;border:0;border-radius:8px;background:var(--team);color:#fff;font:600 40px/1 Teko,sans-serif;letter-spacing:.06em}
+.deploy:hover{filter:brightness(1.15)}
+.guns{display:grid;gap:8px}
+.gun{text-align:left;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.04)}
+.gun.on{border-color:var(--team);background:color-mix(in srgb,var(--team) 18%,#0000)}
+.gunHead{display:flex;justify-content:space-between}.gunHead b{font-size:19px}.gunHead em{font-style:normal;color:var(--gold)}
+.gun>span{display:block;color:var(--mute);font-size:14px;margin-bottom:6px}
+.bar{display:grid;grid-template-columns:80px 1fr;align-items:center;gap:8px;font-size:13px;color:var(--mute);margin-top:3px}
+.bar i{display:block;height:5px;border-radius:3px;background:var(--ink);max-width:100%}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.pill{padding:6px 12px;border-radius:20px;border:1px solid var(--line);background:rgba(255,255,255,.05);font-size:15px}
+.pills.small .pill{font-size:13px;padding:4px 10px}
+.pill.on{background:var(--team);border-color:var(--team);color:#fff}
+.skins{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+.skin{padding:8px;border-radius:8px;border:2px solid transparent;background:rgba(255,255,255,.05);text-align:left;border-bottom:3px solid var(--r)}
+.skin img,.skin .sw{display:block;width:100%;aspect-ratio:1.6;object-fit:cover;border-radius:5px;margin-bottom:6px}
+.skin b{display:block;font-size:15px}.skin em{font-style:normal;font-size:12px;color:var(--r)}
+.skin.on{border-color:#fff}
+.skin.locked{opacity:.5;cursor:not-allowed}.skin.locked em{color:var(--mute)}
+.skin.locked img,.skin.locked .sw{filter:grayscale(1) brightness(.5)}
+.chals{display:grid;gap:8px}
+.chal{padding:10px 12px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.chal.done{border-color:#4dff88aa;background:rgba(77,255,136,.07)}
+.chTop{display:flex;justify-content:space-between;gap:8px}.chTop b{font-size:18px}.chTop em{font-style:normal;font-size:14px;text-align:right}
+.chal>span{display:block;color:var(--mute);font-size:14px}
+.prog{height:6px;background:rgba(255,255,255,.1);border-radius:3px;margin:6px 0 3px;overflow:hidden}.prog i{display:block;height:100%;background:var(--gold)}
+.chal.done .prog i{background:#4dff88}
+.chal small{color:var(--mute);font-size:12px}
+.career{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.career div{background:rgba(255,255,255,.04);border-radius:8px;padding:8px 10px}.career b{display:block;font:600 30px/1 Teko,sans-serif}.career span{color:var(--mute);font-size:13px}
+.field{display:block;margin-bottom:14px;color:var(--mute)}
+.field output{float:right;color:var(--ink)}
+.field input[type=range]{display:block;width:100%;accent-color:var(--team);margin-top:6px}
+.field input:not([type]){display:block;width:100%;margin-top:6px;padding:8px 10px;font:600 16px Rajdhani;background:#0006;color:var(--ink);border:1px solid var(--line);border-radius:6px;user-select:text}
+.field .pills{margin-top:6px}
+.check{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.keys{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:14px}.keys div{display:flex;gap:8px;align-items:center}.keys span{color:var(--mute)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.ghost{padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:none}
+.ghost.danger{border-color:#e23b3b88;color:#ff8a8a}
+.credits p{color:var(--mute);font-size:15px}.credits b{color:var(--ink)}
+@media(max-width:900px){#menuNav{top:70px;left:0;right:0;flex-direction:row;overflow-x:auto;padding:0 14px}#menuNav button{font-size:26px;border-left:0;border-bottom:3px solid transparent;padding:4px 8px}#menuNav button.on{border-bottom-color:var(--team)}#menuPanel{top:45%;padding-top:18px;border-left:0;border-top:1px solid var(--line)}.topbar .logo{font-size:36px}}
+</style>
+<div id="menu">
+  <div class="topbar"><div class="logo">DEAD <span>SIX</span></div><div class="who"><span id="menuName">Player</span><span id="menuTeam">IDF</span></div></div>
+  <nav id="menuNav"><button data-tab="play">Play</button><button data-tab="loadout">Loadout</button><button data-tab="armory">Armory</button><button data-tab="challenges">Challenges</button><button data-tab="settings">Settings</button><button data-tab="credits">Credits</button></nav>
+  <div id="menuPanel"></div>
+</div>
+
+<style>
+#hud{position:fixed;inset:0;pointer-events:none;display:none;text-shadow:0 1px 2px #000c}
+#hud.on{display:block}
+#mmWrap{position:absolute;left:18px;top:18px;width:190px}
+#minimap{width:190px;height:190px;display:block}
+#mmLabel{color:#ff6b6b;font-size:14px;text-align:center;margin-top:4px;min-height:18px;letter-spacing:.05em}
+#waveBox{position:absolute;left:50%;top:14px;transform:translateX(-50%);text-align:center}
+#waveBox .w{font:600 44px/0.9 Teko,sans-serif;color:#ff5a4d}
+#waveBox .s{font-size:15px;color:#dfe6ec}
+#scoreText{color:var(--gold)}
+#tdmBox{position:absolute;left:50%;top:12px;transform:translateX(-50%);text-align:center}
+.tdmRow{display:flex;align-items:center;gap:10px;justify-content:center}
+.tdmT{display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.45);border-bottom:3px solid var(--c);padding:2px 12px;border-radius:4px}
+.tdmT b{font:600 40px/1 Teko,sans-serif;color:var(--c)}.tdmT span{font:600 20px/1 Teko,sans-serif}
+#tdmClock{font:600 30px/1 Teko,sans-serif;min-width:64px}
+#tdmSub{font-size:14px;color:#dfe6ec;margin-top:3px}
+#dmgDir{position:absolute;left:50%;top:50%;width:300px;height:300px;transform:translate(-50%,-50%);opacity:0}
+#dmgDir::before{content:"";position:absolute;left:50%;top:0;width:90px;height:26px;margin-left:-45px;border-radius:50%/100% 100% 0 0;background:radial-gradient(ellipse at 50% 100%,rgba(255,40,40,.9),rgba(255,40,40,0) 70%)}
+#dmgDir.on{animation:dmg 1.2s ease-out forwards}
+@keyframes dmg{0%{opacity:1}100%{opacity:0}}
+#killfeed{position:absolute;right:18px;top:18px;display:flex;flex-direction:column;gap:4px;align-items:flex-end}
+.kf{background:rgba(0,0,0,.45);padding:3px 10px;border-radius:4px;font-size:15px;display:flex;gap:8px;align-items:center;transition:opacity .6s}
+.kf.fade{opacity:0}.kw{color:#c9d1d9;font-size:13px}.kz{color:#9fdc6a}.hs{font-style:normal;background:#ff5a4d;color:#fff;border-radius:3px;padding:0 4px;font-size:11px}
+#crosshair{position:absolute;left:50%;top:50%;--gap:8px;transition:opacity .1s}
+#crosshair i{position:absolute;background:#fff;box-shadow:0 0 2px #000}
+#crosshair i:nth-child(1){width:2px;height:9px;left:-1px;bottom:var(--gap)}
+#crosshair i:nth-child(2){width:2px;height:9px;left:-1px;top:var(--gap)}
+#crosshair i:nth-child(3){height:2px;width:9px;top:-1px;right:var(--gap)}
+#crosshair i:nth-child(4){height:2px;width:9px;top:-1px;left:var(--gap)}
+#crosshair b{position:absolute;width:2px;height:2px;left:-1px;top:-1px;background:#fff}
+#hitmarker{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;opacity:0}
+#hitmarker.on{opacity:1}
+#hitmarker::before,#hitmarker::after{content:"";position:absolute;left:12px;top:0;width:2px;height:26px;background:#fff;transform:rotate(45deg);clip-path:polygon(0 0,100% 0,100% 35%,0 35%,0 65%,100% 65%,100% 100%,0 100%)}
+#hitmarker::after{transform:rotate(-45deg)}
+#hitmarker.head::before,#hitmarker.head::after{background:#ffd34d}
+#hitmarker.kill::before,#hitmarker.kill::after{background:#ff3b3b;width:3px}
+#healthBox{position:absolute;left:18px;bottom:18px;width:290px}
+#teamBadge{display:inline-block;background:var(--team);color:#fff;font:600 22px/1 Teko,sans-serif;padding:3px 10px 1px;border-radius:3px;margin-bottom:6px}
+.hpRow{display:flex;align-items:center;gap:10px}
+.hpBar{flex:1;height:12px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.25);border-radius:2px;overflow:hidden}
+#hpFill{height:100%;width:100%;background:#e9eef2;transition:width .12s}
+#hpFill.low{background:#ff4a3d}#hpFill.boost{background:#4dff88}
+#hpText{font:600 34px/1 Teko,sans-serif;width:52px;text-align:right}
+#ammoBox{position:absolute;right:18px;bottom:18px;text-align:right}
+#weaponName{font-size:17px;color:#dfe6ec}
+.ammoRow{font:600 64px/0.85 Teko,sans-serif}
+#ammoMag.low{color:#ff4a3d}
+#ammoRes{font-size:30px;color:#aeb8c2}
+#streakWrap{position:absolute;right:18px;bottom:120px;text-align:right}
+#streakWrap .sc{font-size:14px;color:#aeb8c2;margin-bottom:4px}#streakCount{color:var(--gold);font:600 22px Teko,sans-serif}
+#streaks{display:flex;flex-direction:column;gap:5px;align-items:flex-end}
+.sk{display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.45);padding:3px 8px;border-radius:5px;opacity:.55;border:1px solid transparent}
+.sk svg{width:18px;height:18px;display:block}
+.skKey{font-size:12px;background:rgba(255,255,255,.15);border-radius:3px;padding:0 5px}
+.skName{font-size:15px}.skReq{font:600 20px/1 Teko,sans-serif;color:#aeb8c2;width:16px}
+.sk.ready{opacity:1;border-color:var(--gold);color:var(--gold);animation:pulse 1s infinite alternate}
+.sk.used{opacity:.25}
+@keyframes pulse{to{box-shadow:0 0 14px #ffd34d88}}
+#notify{position:absolute;left:50%;top:22%;transform:translateX(-50%);text-align:center;opacity:0}
+#notify.on{animation:note 2.6s ease forwards}
+#notifyTitle{font:600 42px/1 Teko,sans-serif;letter-spacing:.04em}
+#notifySub{font-size:18px;color:#e9eef2}
+@keyframes note{0%{opacity:0;transform:translate(-50%,10px) scale(.95)}10%{opacity:1;transform:translate(-50%,0) scale(1)}80%{opacity:1}100%{opacity:0}}
+#centerMsg{position:absolute;left:50%;top:38%;transform:translateX(-50%);text-align:center}
+.cm1{font:600 56px/1 Teko,sans-serif;color:#ff5a4d}.cm2{font-size:20px}
+#vignette{position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(170,0,0,.75))}
+#scope{position:absolute;inset:0;display:none;background:radial-gradient(circle at center,transparent 0,transparent calc(min(42vw,42vh)),#000 calc(min(42vw,42vh) + 2px))}
+#scope.on{display:block}
+#scope::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:#000}
+#scope::after{content:"";position:absolute;top:50%;left:0;right:0;height:1px;background:#000}
+#scoreboard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,92vw);background:rgba(10,14,19,.9);border:1px solid var(--line);border-radius:8px;padding:16px 18px;display:none}
+#scoreboard.on{display:block}
+#scoreboard h3{font-size:30px;margin-bottom:8px}
+#scoreboard table{width:100%;border-collapse:collapse}
+#scoreboard th{text-align:left;color:var(--mute);font-size:13px;font-weight:600;padding:4px}
+#scoreboard td{padding:6px 4px;border-top:1px solid var(--line)}
+#scoreboard td i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px}
+#scoreboard tr.me td{color:var(--gold)}#scoreboard tr.dead td{opacity:.45}
+#fps{position:absolute;right:18px;top:0;font-size:12px;color:#9fdc6a;display:none}
+#hint{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);background:rgba(0,0,0,.55);padding:8px 14px;border-radius:6px;font-size:15px;opacity:0;transition:opacity .5s;text-align:center}
+#hint.on{opacity:1}
+</style>
+<div id="hud">
+  <div id="vignette"></div>
+  <div id="scope"></div>
+  <div id="mmWrap"><canvas id="minimap" width="190" height="190"></canvas><div id="mmLabel"></div></div>
+  <div id="waveBox"><div class="w">WAVE <span id="waveNum">1</span></div><div class="s"><span id="zLeft">0</span> zombies left · <span id="tickets">25</span> squad lives · <span id="scoreText">0</span> pts</div></div>
+  <div id="tdmBox" style="display:none"><div class="tdmRow"><div class="tdmT" id="tdmMine"><span id="tdmMineName">IDF</span><b id="tdmMineScore">0</b></div><div id="tdmClock">10:00</div><div class="tdmT" id="tdmTheirs"><b id="tdmTheirsScore">0</b><span id="tdmTheirsName">PLO</span></div></div><div id="tdmSub"></div></div>
+  <div id="dmgDir"></div>
+  <div id="killfeed"></div>
+  <div id="crosshair"><i></i><i></i><i></i><i></i><b></b></div>
+  <div id="hitmarker"></div>
+  <div id="notify"><div id="notifyTitle"></div><div id="notifySub"></div></div>
+  <div id="centerMsg"></div>
+  <div id="healthBox"><div id="teamBadge">IDF</div><div class="hpRow"><div class="hpBar"><div id="hpFill"></div></div><div id="hpText">100</div></div></div>
+  <div id="streakWrap"><div class="sc">Streak <span id="streakCount">0</span></div><div id="streaks"></div></div>
+  <div id="ammoBox"><div id="weaponName"></div><div class="ammoRow"><span id="ammoMag">30</span> <span id="ammoRes">/ 120</span></div></div>
+  <div id="scoreboard"></div>
+  <div id="fps"></div>
+  <div id="hint">Click to lock aim · WASD move · Shift sprint · R reload · V knife · 3/4/5 killstreaks · Tab scores · Esc pause</div>
+</div>
+
+<style>
+.overlay{position:fixed;inset:0;display:none;place-items:center;background:rgba(5,8,12,.7);backdrop-filter:blur(4px);z-index:20}
+.overlay.on{display:grid}
+.card{width:min(480px,92vw);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:24px;text-align:center}
+.card h2{font-size:60px}
+.card .btns{display:grid;gap:8px;margin-top:18px}
+.card .btns button{padding:12px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.06);font:600 28px/1 Teko,sans-serif}
+.card .btns button.primary{background:var(--team);border-color:var(--team);color:#fff}
+.endSub{color:var(--mute);margin:0 0 14px}
+.endStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:8px}
+.endStats div{background:rgba(255,255,255,.05);border-radius:8px;padding:8px}.endStats b{display:block;font:600 34px/1 Teko,sans-serif}.endStats span{color:var(--mute);font-size:13px}
+.card h3{font-size:24px;margin-top:16px;color:#4de8ff}.card ul{list-style:none;padding:0;margin:6px 0 0}
+</style>
+<div id="pause" class="overlay"><div class="card"><h2>Paused</h2><p class="endSub" id="pauseSub">Your squad holds position while you're away.</p><div class="btns"><button id="btnResume" class="primary">Resume</button><button id="btnQuit">Quit to menu</button></div></div></div>
+<div id="endScreen" class="overlay"><div class="card"><h2 id="endTitle">Overrun</h2><div id="endBody"></div><div class="btns"><button id="btnAgain" class="primary">Play again</button><button id="btnMenu">Main menu</button></div></div></div>
+
+</div>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

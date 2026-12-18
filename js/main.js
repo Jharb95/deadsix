@@ -1,0 +1,129 @@
+// Boot: renderer, asset loading, menu <-> game switching, main loop
+import * as THREE from 'three';
+import { loadImageTextures, makeProceduralTextures } from './textures.js';
+import { loadCharacters } from './characters.js';
+import { loadProfile, getProfile, saveProfile } from './save.js';
+import { Hud } from './hud.js';
+import { Menu, MenuPreview } from './menu.js';
+import { Game } from './game.js';
+import { initAudio } from './audio.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { TEX } from './textures.js';
+import { MAPS } from './maps.js';
+import { TEAMS } from './config.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function boot(hotData) {
+  loadProfile(hotData && hotData.profile);
+  // keep progress across page reloads inside Claude even if localStorage is blocked
+  window.claude?.hot?.snapshot?.(() => ({ profile: getProfile() }));
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  $('app').prepend(renderer.domElement);
+  window.__renderer = renderer;
+
+  let quality = getProfile().settings.quality;
+  const setQuality = (q) => {
+    quality = q;
+    const dpr = window.devicePixelRatio || 1;
+    renderer.setPixelRatio(q === 'low' ? Math.min(dpr, 1) * 0.75 : q === 'medium' ? Math.min(dpr, 1) : Math.min(dpr, 1.5));
+    renderer.shadowMap.enabled = q !== 'low';
+    renderer.setSize(innerWidth, innerHeight);
+  };
+  setQuality(quality);
+
+  // ---------- loading
+  let texDone = 0, bytes = 0, total = 1;
+  const draw = () => {
+    const f = Math.min(1, (bytes / total) * 0.85 + (texDone / 5) * 0.15);
+    $('loadFill').style.width = (f * 100).toFixed(1) + '%';
+    $('loadText').textContent = `Loading models ${(bytes / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB · textures ${texDone}/5`;
+  };
+  draw();
+  Promise.all([
+    loadImageTextures(() => { texDone++; draw(); }),
+    loadCharacters((b, t) => { bytes = b; total = t; draw(); }),
+  ]).then(start).catch((e) => {
+    console.error(e);
+    $('loadText').textContent = 'Could not load game files. Check that the assets folder sits next to index.html.';
+  });
+
+  let hud, menu, preview, game = null;
+  let last = performance.now();
+
+  function start() {
+    makeProceduralTextures();
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    TEX.env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+    hud = new Hud();
+    preview = new MenuPreview();
+    menu = new Menu(preview, { deploy, quality: (q) => { if (q !== quality) setQuality(q); } });
+    preview.resize(innerWidth, innerHeight);
+    $('loading').classList.add('done');
+    menu.open();
+    requestAnimationFrame(loop);
+  }
+
+  function deploy(mapId, team, mode) {
+    initAudio();
+    menu.close();
+    $('endScreen').classList.remove('on');
+    game = new Game(renderer, hud, { mapId, team, mode }, { onEnd: showEnd });
+    game.resize(innerWidth, innerHeight);
+    window.__game = game;
+    game.requestLock();
+  }
+
+  function leaveGame() {
+    if (!game) return;
+    game.quit(); game.dispose(); game = null; window.__game = null;
+    $('endScreen').classList.remove('on');
+    menu.open();
+  }
+
+  function showEnd(r) {
+    const t = TEAMS[r.team];
+    let stats;
+    if (r.mode === 'tdm') {
+      $('endTitle').textContent = r.result === 'win' ? 'Victory' : r.result === 'loss' ? 'Defeat' : 'Draw';
+      $('endTitle').style.color = r.result === 'win' ? '#4dff88' : r.result === 'loss' ? '#ff5a4d' : '';
+      stats = [[`${TEAMS[r.myTeam].name} vs ${TEAMS[r.enemyTeam].name}`, `${r.teamScore[r.myTeam]}–${r.teamScore[r.enemyTeam]}`], ['Kills', r.kills], ['Deaths', r.deaths], ['Headshots', r.headshots], ['Best streak', r.bestStreak], ['Score', r.score.toLocaleString()]];
+    } else {
+      $('endTitle').textContent = 'Overrun'; $('endTitle').style.color = '';
+      stats = [['Wave reached', r.wave], ['Kills', r.kills], ['Headshots', r.headshots], ['Best streak', r.bestStreak], ['Score', r.score.toLocaleString()]];
+    }
+    $('endBody').innerHTML = `<p class="endSub">${r.mode === 'tdm' ? 'Team Deathmatch' : 'Zombie Survival'} · ${esc(r.map)} · ${t.name}</p>
+      <div class="endStats">${stats.map(([k, v]) => `<div><b>${v}</b><span>${esc(k)}</span></div>`).join('')}</div>
+      ${r.challenges.length ? `<h3>Unlocked this game</h3><ul>${r.challenges.map((c) => `<li>${esc(c.name)}</li>`).join('')}</ul>` : ''}`;
+    $('endScreen').classList.add('on');
+  }
+
+  $('btnResume').addEventListener('click', () => { if (game) { game.pause(false); game.requestLock(); } });
+  $('btnQuit').addEventListener('click', leaveGame);
+  $('btnAgain').addEventListener('click', () => { const g = game; if (!g) return; const m = g.mapId, tm = g.teamId, md = g.mode; leaveGame(); deploy(m, tm, md); });
+  $('btnMenu').addEventListener('click', leaveGame);
+
+  addEventListener('resize', () => {
+    renderer.setSize(innerWidth, innerHeight);
+    if (preview) preview.resize(innerWidth, innerHeight);
+    if (game) game.resize(innerWidth, innerHeight);
+  });
+
+  function loop(now) {
+    requestAnimationFrame(loop);
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (game) { game.update(dt); game.render(); }
+    else { preview.update(dt); preview.render(renderer); }
+  }
+}
+
+const hot = window.claude?.hot;
+if (hot?.ready) hot.ready(boot); else boot(hot?.data ?? {});

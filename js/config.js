@@ -1,0 +1,132 @@
+// =============================================================
+//  DEAD SIX — game data (guns, skins, streaks, challenges, teams)
+//  Edit this file to tune balance or add new content.
+// =============================================================
+
+export const GAME_NAME = 'DEAD SIX';
+export const SAVE_KEY = 'deadsix.profile.v1';
+
+// Game modes. Lobby sizes are what multiplayer will use later:
+//  zombies -> 4 players per lobby (one squad); a 5th player opens a new lobby
+//  tdm     -> 12 players per lobby (6v6); AI bots fill empty slots until people join
+export const MODES = {
+  zombies: { id: 'zombies', name: 'Zombie Survival', short: 'Zombies', squad: 4, lobby: 4, desc: 'Your 4-operator squad holds the line against endless waves.' },
+  tdm: { id: 'tdm', name: 'Team Deathmatch', short: '6v6 TDM', teamSize: 6, lobby: 12, scoreLimit: 50, timeLimit: 600, desc: 'IDF vs PLO, 6v6. First team to 50 kills wins. AI fills empty slots.' },
+};
+
+export const TEAMS = {
+  IDF: { id: 'IDF', name: 'IDF', color: 0x2f7bff, css: '#2f7bff', light: '#8ab4ff' },
+  PLO: { id: 'PLO', name: 'PLO', color: 0xe23b3b, css: '#e23b3b', light: '#ff9a9a' },
+};
+
+// Player tuning (everyone spawns with 100 HP)
+export const PLAYER = {
+  baseHp: 100,
+  eye: 1.62,
+  crouchEye: 1.1,
+  radius: 0.35,
+  height: 1.8,
+  walk: 5.6,
+  sprint: 8.2,
+  crouch: 2.8,
+  jump: 6.6,
+  gravity: 20,
+  regenDelay: 4,
+  regenRate: 35,
+};
+
+// cls is used for challenges (kills_AR, kills_SMG ...)
+// spread values are radians; recoil is camera kick in radians per shot
+export const WEAPONS = {
+  tavor: { id: 'tavor', name: 'TAR-21 Tavor', cls: 'AR', slot: 'primary', dmg: 28, head: 2, rpm: 780, auto: true, mag: 30, reserve: 150, reload: 2.1, spread: 0.035, adsSpread: 0.005, recoil: 0.011, adsFov: 52, speedMul: 0.96, sound: 'rifle', model: 'bullpup', sightY: 0.085, desc: 'Compact bullpup rifle. Fast fire, low recoil.' },
+  ak47: { id: 'ak47', name: 'AK-47', cls: 'AR', slot: 'primary', dmg: 34, head: 2, rpm: 600, auto: true, mag: 30, reserve: 150, reload: 2.3, spread: 0.038, adsSpread: 0.007, recoil: 0.017, adsFov: 52, speedMul: 0.95, sound: 'rifle2', model: 'ak', sightY: 0.062, desc: 'Hard hitting rifle with heavy kick.' },
+  uzi: { id: 'uzi', name: 'Uzi', cls: 'SMG', slot: 'primary', dmg: 21, head: 1.8, rpm: 950, auto: true, mag: 32, reserve: 192, reload: 1.7, spread: 0.045, adsSpread: 0.012, recoil: 0.008, adsFov: 62, speedMul: 1.06, sound: 'smg', model: 'uzi', sightY: 0.06, desc: 'Bullet hose. Best when they get close.' },
+  negev: { id: 'negev', name: 'Negev LMG', cls: 'LMG', slot: 'primary', dmg: 27, head: 2, rpm: 820, auto: true, mag: 100, reserve: 300, reload: 4.2, spread: 0.05, adsSpread: 0.01, recoil: 0.01, adsFov: 54, speedMul: 0.86, sound: 'lmg', model: 'lmg', sightY: 0.078, desc: '100 round belt. Slow to move, never stops shooting.' },
+  m24: { id: 'm24', name: 'M24 Sniper', cls: 'Sniper', slot: 'primary', dmg: 140, head: 3, rpm: 52, auto: false, mag: 5, reserve: 30, reload: 2.9, spread: 0.09, adsSpread: 0.0, recoil: 0.05, adsFov: 22, scope: true, speedMul: 0.9, sound: 'sniper', model: 'sniper', sightY: 0.095, pierce: 2, desc: 'Bolt action. Punches through two zombies.' },
+  m1014: { id: 'm1014', name: 'M1014 Shotgun', cls: 'Shotgun', slot: 'primary', dmg: 17, pellets: 9, head: 1.5, rpm: 170, auto: false, mag: 7, reserve: 42, reload: 2.6, spread: 0.085, adsSpread: 0.06, recoil: 0.04, adsFov: 66, speedMul: 0.97, sound: 'shotgun', model: 'shotgun', sightY: 0.06, desc: 'Nine pellets of crowd control.' },
+  jericho: { id: 'jericho', name: 'Jericho 941', cls: 'Pistol', slot: 'secondary', dmg: 32, head: 2, rpm: 420, auto: false, mag: 12, reserve: 72, reload: 1.4, spread: 0.03, adsSpread: 0.007, recoil: 0.02, adsFov: 66, speedMul: 1.08, sound: 'pistol', model: 'pistol', sightY: 0.05, desc: 'Reliable semi-auto sidearm.' },
+  glock: { id: 'glock', name: 'Glock 18', cls: 'Pistol', slot: 'secondary', dmg: 19, head: 1.8, rpm: 1000, auto: true, mag: 20, reserve: 100, reload: 1.5, spread: 0.05, adsSpread: 0.016, recoil: 0.009, adsFov: 66, speedMul: 1.08, sound: 'pistol', model: 'pistol', sightY: 0.05, desc: 'Full auto machine pistol.' },
+  // Killstreak weapon — not selectable in the loadout
+  gdeagle: { id: 'gdeagle', name: 'Golden Desert Eagle', cls: 'Streak', slot: 'streak', dmg: 99999, oneShot: true, head: 1, rpm: 220, auto: false, mag: 4, reserve: 0, reload: 0, spread: 0.02, adsSpread: 0.001, recoil: 0.07, adsFov: 60, speedMul: 1.05, sound: 'deagle', model: 'deagle', sightY: 0.058, pierce: 3, desc: 'One shot, one kill. Four bullets.' },
+  // Melee (used for stats + kill feed)
+  knife: { id: 'knife', name: 'Knife', cls: 'Knife', slot: 'melee', dmg: 200 },
+};
+
+export const PRIMARIES = ['tavor', 'ak47', 'uzi', 'negev', 'm24', 'm1014'];
+export const SECONDARIES = ['jericho', 'glock'];
+
+export const RARITY = {
+  Common: '#9aa3ad', Uncommon: '#4fbf6a', Rare: '#3d8bff', Epic: '#a463ff', Legendary: '#ffb020', Mythic: '#4de8ff',
+};
+
+// Procedural camo skins (drawn on a canvas at runtime — see textures.js)
+export const WEAPON_SKINS = [
+  { id: 'factory', name: 'Factory', type: 'solid', colors: ['#454a52'], rarity: 'Common' },
+  { id: 'woodland', name: 'Woodland', type: 'camo', colors: ['#4a5530', '#6e5b3a', '#28311d', '#8f8c5e'], rarity: 'Uncommon' },
+  { id: 'desert', name: 'Desert Storm', type: 'camo', colors: ['#c9a96f', '#a5844f', '#e3cd9c', '#7b6340'], rarity: 'Uncommon' },
+  { id: 'urban', name: 'Urban Digital', type: 'digital', colors: ['#5c6067', '#8b9097', '#393c41', '#b5b9be'], rarity: 'Rare' },
+  { id: 'arctic', name: 'Arctic', type: 'digital', colors: ['#eef3f6', '#bccad3', '#8a9ba8', '#ffffff'], rarity: 'Rare' },
+  { id: 'tiger', name: 'Tiger', type: 'tiger', colors: ['#e2801f', '#161616'], rarity: 'Rare' },
+  { id: 'bloodmoon', name: 'Blood Moon', type: 'camo', colors: ['#5b0c0c', '#901515', '#2b0606', '#c62222'], rarity: 'Epic' },
+  { id: 'toxic', name: 'Toxic', type: 'toxic', colors: ['#16240f', '#7dff3a'], rarity: 'Epic' },
+  { id: 'gold', name: 'Gold', type: 'gold', rarity: 'Legendary' },
+  { id: 'cobalt', name: 'Cobalt', type: 'camo', colors: ['#14284a', '#2f5fae', '#0b1630', '#5f8fe0'], rarity: 'Rare' },
+  { id: 'ember', name: 'Ember', type: 'tiger', colors: ['#2a0e06', '#ff6a1a'], rarity: 'Epic' },
+  { id: 'diamond', name: 'Diamond', type: 'diamond', rarity: 'Mythic' },
+];
+
+// Operator skins tint the Soldier model. 'standard' uses your team colour.
+export const OPERATOR_SKINS = [
+  { id: 'standard', name: 'Team Standard', tint: null, rarity: 'Common' },
+  { id: 'desertops', name: 'Desert Ops', tint: '#e0c08a', rarity: 'Uncommon' },
+  { id: 'ghillie', name: 'Ghillie', tint: '#7d9a45', rarity: 'Rare' },
+  { id: 'arcticops', name: 'Arctic Ops', tint: '#f2f6fa', rarity: 'Rare' },
+  { id: 'nightops', name: 'Night Ops', tint: '#4a4e58', rarity: 'Epic' },
+  { id: 'hunter', name: 'Zombie Hunter', tint: '#b02a2a', emissive: '#2a0000', rarity: 'Epic' },
+  { id: 'urbanops', name: 'Urban Ops', tint: '#8fa3a8', rarity: 'Rare' },
+  { id: 'commander', name: 'Gold Commander', tint: '#ffcf5a', metal: 0.75, rarity: 'Legendary' },
+];
+
+export const DEFAULT_UNLOCKS = ['w:factory', 'o:standard'];
+
+// Killstreaks — earned once per life by kills without dying
+export const KILLSTREAKS = [
+  { id: 'uav', name: 'UAV', kills: 3, key: '3', desc: 'Shows every enemy on your minimap for 30 seconds.', icon: 'uav' },
+  { id: 'armor', name: '+50 Health', kills: 5, key: '4', desc: 'Boosts you to 150 HP until you die.', icon: 'health' },
+  { id: 'gdeagle', name: 'Golden Deagle', kills: 7, key: '5', desc: 'One-shot kill pistol. Only 4 bullets.', icon: 'deagle' },
+];
+export const UAV_TIME = 30;
+
+// Challenges — the stat names are tracked in save.js
+// stat keys: kills (zombie kills), pvpKills, kills_<class> (both modes), headshots (both modes), bestWave, uavs, gdeagles, pvpWins
+export const CHALLENGES = [
+  { id: 'c_kills50', name: 'Undertaker', desc: 'Kill 50 zombies', stat: 'kills', target: 50, reward: 'w:woodland' },
+  { id: 'c_pistol40', name: 'Sidearm Specialist', desc: 'Get 40 pistol kills', stat: 'kills_Pistol', target: 40, reward: 'o:desertops' },
+  { id: 'c_head25', name: 'Headhunter', desc: 'Get 25 headshot kills', stat: 'headshots', target: 25, reward: 'w:urban' },
+  { id: 'c_ar100', name: 'Rifleman', desc: 'Get 100 assault rifle kills', stat: 'kills_AR', target: 100, reward: 'w:desert' },
+  { id: 'c_smg75', name: 'Spray and Pray', desc: 'Get 75 kills with the Uzi', stat: 'kills_SMG', target: 75, reward: 'w:tiger' },
+  { id: 'c_sniper30', name: 'Overwatch', desc: 'Get 30 kills with the M24', stat: 'kills_Sniper', target: 30, reward: 'w:arctic' },
+  { id: 'c_shotgun50', name: 'Close Quarters', desc: 'Get 50 shotgun kills', stat: 'kills_Shotgun', target: 50, reward: 'w:bloodmoon' },
+  { id: 'c_uav5', name: 'Eyes in the Sky', desc: 'Call in 5 UAVs', stat: 'uavs', target: 5, reward: 'o:ghillie' },
+  { id: 'c_lmg100', name: 'Suppressor', desc: 'Get 100 kills with the Negev', stat: 'kills_LMG', target: 100, reward: 'o:arcticops' },
+  { id: 'c_knife20', name: 'Cold Steel', desc: 'Get 20 knife kills', stat: 'kills_Knife', target: 20, reward: 'o:hunter' },
+  { id: 'c_wave10', name: 'Holdout', desc: 'Reach wave 10 in Zombies', stat: 'bestWave', target: 10, reward: 'w:toxic' },
+  { id: 'c_wave15', name: 'Last Stand', desc: 'Reach wave 15 in Zombies', stat: 'bestWave', target: 15, reward: 'o:nightops' },
+  { id: 'c_pvp50', name: 'Frontline', desc: 'Get 50 kills in Team Deathmatch', stat: 'pvpKills', target: 50, reward: 'w:cobalt' },
+  { id: 'c_win3', name: 'Victory Lap', desc: 'Win 3 Team Deathmatch games', stat: 'pvpWins', target: 3, reward: 'o:urbanops' },
+  { id: 'c_pvp250', name: 'Warlord', desc: 'Get 250 kills in Team Deathmatch', stat: 'pvpKills', target: 250, reward: 'w:ember' },
+  { id: 'c_gdk10', name: 'Midas Touch', desc: 'Get 10 kills with the Golden Deagle', stat: 'kills_Streak', target: 10, reward: 'w:gold' },
+  { id: 'c_gde5', name: 'Unstoppable', desc: 'Earn the Golden Deagle 5 times', stat: 'gdeagles', target: 5, reward: 'o:commander' },
+  { id: 'c_kills1000', name: 'Apocalypse Veteran', desc: 'Kill 1,000 zombies', stat: 'kills', target: 1000, reward: 'w:diamond' },
+];
+
+// Zombie types
+export const ZOMBIES = {
+  walker: { hp: 100, speed: 1.7, dmg: 20, scale: 1, color: 0x667a4c, joints: 0x3b2a20, anim: 'walk', reward: 100 },
+  runner: { hp: 70, speed: 4.3, dmg: 15, scale: 0.95, color: 0x8f9f72, joints: 0x4a2c24, anim: 'run', reward: 120 },
+  brute: { hp: 380, speed: 1.4, dmg: 35, scale: 1.32, color: 0x46553a, joints: 0x2a1c16, anim: 'walk', reward: 250 },
+};
+
+export const SQUAD_NAMES = ['Viper', 'Ghost', 'Hawk', 'Ranger', 'Atlas', 'Nomad', 'Raven', 'Saber', 'Bishop', 'Cobra', 'Falcon', 'Reaper', 'Wolf', 'Titan', 'Onyx', 'Specter', 'Jackal', 'Mako', 'Rook', 'Blaze', 'Havoc', 'Kodiak'];
+export const START_TICKETS = 15;   // shared squad lives in Zombies
+export const BOT_GUNS = ['ak47', 'tavor', 'uzi', 'negev', 'm1014', 'm24'];
