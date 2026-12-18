@@ -16,6 +16,7 @@ import * as SFX from './audio.js';
 import { getProfile, addStat, setStatMax, getWeaponSkin, saveProfile, rewardInfo } from './save.js';
 import { decalTexture, TEX, canvasTex } from './textures.js';
 import { DEBUG } from './debug.js';
+import { XP, addXP, levelInfo, rankName, MAX_LEVEL } from './progression.js';
 
 const V = () => new THREE.Vector3();
 const _v1 = V(), _v2 = V(), _v3 = V(), _dir = V(), _flow = { x: 0, z: 0 };
@@ -30,7 +31,8 @@ export class Game {
     this.mode = MODES[opts.mode] ? opts.mode : 'zombies';
     this.modeDef = MODES[this.mode];
     this.isTdm = this.mode === 'tdm';
-    this.mapId = opts.mapId; this.teamId = opts.team;
+    this.isRange = this.mode === 'range';
+    this.mapId = this.isRange ? 'range' : opts.mapId; this.teamId = opts.team;
     this.enemyId = this.teamId === 'IDF' ? 'PLO' : 'IDF';
     this.team = TEAMS[this.teamId];
     this.scene = new THREE.Scene();
@@ -59,19 +61,22 @@ export class Game {
     this.keys = new Set();
     this.mouse = { fire: false, ads: false, consumed: false };
     this.look = { dx: 0, dy: 0, vdx: 0, vdy: 0 };
-    this.session = { kills: 0, headshots: 0, score: 0, bestStreak: 0, challenges: [] };
+    this.session = { kills: 0, headshots: 0, score: 0, bestStreak: 0, challenges: [], xp: 0, levelStart: levelInfo(this.profile.xp || 0).level, levelUps: [] };
     this.zombies = []; this.zombiePool = { walker: [], runner: [], brute: [] };
     this.bots = [];
     this.wave = { n: 0, state: 'intermission', timer: 6, toSpawn: 0, spawned: 0, spawnCd: 0 };
     this.fpsAcc = 0; this.fpsN = 0; this.fpsShown = 0;
     this.initEffects();
     this.initPlayer();
-    this.initBots();
+    if (this.isRange) this.createTargets(); else this.initBots();
     this.bindInput();
     this.hud.setTeam(this.teamId);
     this.hud.setMode(this.mode, this.teamId, this.enemyId);
+    this.hud.levelBar(levelInfo(this.profile.xp || 0), this.profile.prestige || 0);
     this.hud.show(true);
-    if (this.isTdm) {
+    if (this.isRange) {
+      this.hud.notify('TRAINING RANGE', 'Targets at 10, 25 and 50 m · press T to clear bullet holes', '#ffd34d', 3.5);
+    } else if (this.isTdm) {
       this.hud.notify('TEAM DEATHMATCH', `First to ${this.modeDef.scoreLimit} kills · ${TEAMS[this.teamId].name} vs ${TEAMS[this.enemyId].name}`, this.team.light, 3);
     } else this.startIntermission(1);
     this.hintT = 9;
@@ -184,6 +189,73 @@ export class Game {
     this.scene.add(c.root);
     this.bots.push(bot);
     return bot;
+  }
+
+  // ---------- training range targets ----------
+  // Paper silhouette on a plywood board with two wooden legs. Targets are their own entities
+  // (kind: 'target'): they take hits, wobble and keep score, but never die and never shoot back.
+  createTargets() {
+    this.targets = [];
+    this.range = { shots: 0, hits: 0, head: 0, bull: 0, last: null };
+    const paper = targetPaperTexture();
+    const wood = new THREE.MeshStandardMaterial({ map: TEX.wood, roughness: 0.85 });
+    const ply = new THREE.MeshStandardMaterial({ color: 0x8a6a45, map: TEX.wood, roughness: 0.9 });
+    const paperMat = new THREE.MeshStandardMaterial({ map: paper, transparent: true, alphaTest: 0.5, roughness: 1 });
+    for (const d of MAPS.range.targets) {
+      const z = -d.dist;
+      const g = new THREE.Group(); g.position.set(d.x, 0, z);
+      for (const sx of [-0.3, 0.3]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.0, 0.07), wood); post.position.set(sx, 0.5, 0); post.castShadow = true; g.add(post); }
+      const face = new THREE.Group(); face.position.y = 0.85; g.add(face);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.1, 0.04), ply); board.position.y = 0.55; board.castShadow = true; board.receiveShadow = true; face.add(board);
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.98), paperMat); sheet.position.set(0, 0.55, 0.022); face.add(sheet);
+      const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: rangeSignTexture(`${d.dist} m`), depthWrite: false }));
+      sign.scale.set(0.9, 0.36, 1); sign.position.set(0, 2.35, 0); g.add(sign);
+      this.scene.add(g);
+      // legs block movement; the board blocks walking but bullets are tested against the paper first
+      this.map.colliders.push({ minX: d.x - 0.4, maxX: d.x + 0.4, minY: 0, maxY: 1.95, minZ: z - 0.05, maxZ: z + 0.02 });
+      this.targets.push({ id: 't' + nextId++, kind: 'target', name: `${d.dist} m`, dist: d.dist, pos: new THREE.Vector3(d.x, 0, z), group: g, face, hits: 0, head: 0, bull: 0, wob: 0, wobV: 0 });
+    }
+  }
+
+  // Ray vs the paper face. Head = the silhouette's head circle.
+  targetHit(t, o, d) {
+    if (Math.abs(d.z) < 1e-6) return null;
+    const pz = t.pos.z + 0.024;
+    const tt = (pz - o.z) / d.z;
+    if (tt <= 0) return null;
+    const x = o.x + d.x * tt - t.pos.x, y = o.y + d.y * tt;
+    if (Math.abs(x) > 0.4 || y < 0.85 || y > 1.95) return null;
+    const py = y - 1.4;
+    const head = x * x + (py - 0.37) ** 2 <= 0.085 * 0.085;
+    return { t: tt, head };
+  }
+
+  recordTargetHit(t, point, head, dmg) {
+    const x = point.x - t.pos.x, py = point.y - 1.4;
+    const onPaper = head || (py <= 0.25 && py >= -0.49 && Math.abs(x) <= 0.3);
+    const ring = Math.hypot(x, py + 0.05);
+    const zone = head ? 'Head' : !onPaper ? 'Board' : ring <= 0.05 ? 'Bullseye' : ring <= 0.11 ? 'Inner ring' : ring <= 0.17 ? 'Outer ring' : 'Body';
+    if (onPaper) { t.hits++; this.range.hits++; }
+    if (head) { t.head++; this.range.head++; }
+    if (zone === 'Bullseye') { t.bull++; this.range.bull++; }
+    this.range.last = { dist: t.dist, zone, dmg: Math.round(dmg) };
+    this.decal(point, _v2.set(0, 0, 1));
+    this.burst(point, 4, 0xe9dcc2, 1.5);
+  }
+
+  updateTargets(dt) {
+    for (const t of this.targets) {
+      t.wobV += (-t.wob * 70 - t.wobV * 7) * dt;
+      t.wob += t.wobV * dt;
+      t.face.rotation.x = -t.wob * 0.06;
+    }
+  }
+
+  clearTargets() {
+    for (const d of this.decals) d.visible = false;
+    for (const t of this.targets) { t.hits = 0; t.head = 0; t.bull = 0; }
+    this.range.shots = 0; this.range.hits = 0; this.range.head = 0; this.range.bull = 0; this.range.last = null;
+    this.hud.notify('TARGETS CLEARED', '', '#ffd34d', 1.2, true);
   }
 
   // ---------- debug menu actions ----------
@@ -302,6 +374,7 @@ export class Game {
     else if (c === 'Digit4') this.useStreak('armor');
     else if (c === 'Digit5') this.useStreak('gdeagle');
     else if (c === 'KeyV' || c === 'KeyF') this.startMelee();
+    else if (c === 'KeyT' && this.isRange) this.clearTargets();
   }
 
   onMouse(e, down) {
@@ -358,6 +431,7 @@ export class Game {
     if (!p.ready[id]) return;
     p.ready[id] = false; p.used[id] = true;
     SFX.sfxStreak();
+    this.grantXP(XP.streakUse, 'Killstreak');
     if (id === 'uav') {
       this.uav = UAV_TIME; SFX.sfxUav(); SFX.say('U A V online');
       this.hud.notify('UAV ONLINE', this.isTdm ? 'Enemies revealed on your minimap' : 'Zombies revealed on your minimap', '#ff6b6b');
@@ -386,7 +460,7 @@ export class Game {
     this.decals = [];
     const dg = new THREE.PlaneGeometry(0.16, 0.16);
     const dm = new THREE.MeshBasicMaterial({ map: decalTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
-    for (let i = 0; i < 70; i++) { const m = new THREE.Mesh(dg, dm); m.visible = false; this.scene.add(m); this.decals.push(m); }
+    for (let i = 0; i < (this.isRange ? 320 : 70); i++) { const m = new THREE.Mesh(dg, dm); m.visible = false; this.scene.add(m); this.decals.push(m); }
     this.decalI = 0;
     const N = 500;
     this.pN = N; this.pI = 0;
@@ -532,6 +606,7 @@ export class Game {
     const list = [];
     for (const z of this.zombies) if (!z.dead) list.push(z);
     for (const b of this.bots) if (b.alive && b.team !== this.teamId) list.push(b);
+    if (this.targets) for (const t of this.targets) list.push(t);
     return list;
   }
 
@@ -556,6 +631,7 @@ export class Game {
     const spread = this.currentSpread();
     const muzzle = cam.position.clone().addScaledVector(fwd, 0.7).addScaledVector(right, 0.13 * (1 - p.adsT)).addScaledVector(up, -0.09 - 0.03 * (1 - p.adsT));
     const pellets = w.pellets || 1;
+    if (this.isRange) this.range.shots += pellets;
     const hits = new Map();
     const targets = this.shootables();
     for (let i = 0; i < pellets; i++) {
@@ -605,7 +681,7 @@ export class Game {
       const perp2 = _v1.lengthSq() - along * along;
       const sc = z.def ? z.def.scale : 1;
       if (perp2 > 4 * sc * sc) continue;
-      const h = this.hitTest(z, origin, dir);
+      const h = z.kind === 'target' ? this.targetHit(z, origin, dir) : this.hitTest(z, origin, dir);
       if (h && h.t < wall.t) cand.push({ z, t: h.t, head: h.head });
     }
     cand.sort((a, b) => a.t - b.t);
@@ -618,6 +694,7 @@ export class Game {
       const prev = hits.get(c.z);
       if (prev) { prev.dmg += dmg; prev.head = prev.head || c.head; }
       else hits.set(c.z, { dmg: w.oneShot ? 1e6 : dmg, head: c.head, point });
+      if (c.z.kind === 'target') { this.recordTargetHit(c.z, point, c.head, w.oneShot ? 0 : dmg); endT = c.t; continue; }
       this.burst(point, c.head ? 14 : 8, 0x9a1010, 3);
       endT = c.t;
     }
@@ -640,6 +717,7 @@ export class Game {
 
   // Generic damage: zombies, bots and the player. Returns true on a kill.
   damage(t, dmg, head, shooter, weaponId, point) {
+    if (t.kind === 'target') { t.wobV += head ? 2.2 : 1.4; return false; } // targets never die
     if (t.kind === 'zombie') {
       if (t.dead) return false;
       t.hp -= dmg; t.flinch = 0.12;
@@ -663,8 +741,27 @@ export class Game {
     return true;
   }
 
-  creditPlayerKill(weaponId, head, pts, pvp) {
+  // XP for anything the player does. Objective modes (Domination, CTF) will call this too.
+  grantXP(amount, label) {
+    if (amount <= 0) return;
+    this.session.xp += amount;
+    this.hud.xpPop(amount, label);
+    const ups = addXP(amount);
+    if (ups.length) {
+      this.session.levelUps.push(...ups);
+      const l = ups[ups.length - 1]; // one notice even if several levels came at once
+      SFX.sfxChallenge();
+      this.hud.notify(`LEVEL UP · ${l}`, l >= MAX_LEVEL ? 'Commander · you can Prestige from the menu' : rankName(l), '#ffd34d', 3);
+    }
+    this.hud.levelBar(levelInfo(this.profile.xp), this.profile.prestige || 0);
+  }
+
+  creditPlayerKill(weaponId, head, pts, pvp, ztype) {
     const p = this.p, w = WEAPONS[weaponId];
+    let xp = pvp ? XP.pvpKill : (XP.zombieKill[ztype] || 50);
+    if (head) xp += pvp ? XP.pvpHead : XP.zombieHead;
+    if (weaponId === 'knife') xp += XP.knife;
+    this.grantXP(xp, head ? 'Headshot' : weaponId === 'knife' ? 'Melee kill' : 'Kill');
     p.kills++; p.streak++;
     p.score += pts + (head ? 50 : 0);
     this.session.kills++; if (head) this.session.headshots++;
@@ -677,7 +774,7 @@ export class Game {
       if (p.streak === k.kills && !p.ready[k.id] && !p.used[k.id]) {
         p.ready[k.id] = true;
         SFX.sfxStreak();
-        this.hud.notify(k.name.toUpperCase() + ' READY', `Press ${k.key} to use`, '#ffd34d');
+        this.hud.notify(k.name.toUpperCase() + ' READY', `Press ${k.key} to use`, '#ffd34d', 2, true);
         SFX.say(k.id === 'uav' ? 'U A V ready' : k.id === 'armor' ? 'Health boost ready' : 'Golden Deagle ready');
         if (k.id === 'gdeagle') this.reward(addStat('gdeagles'));
       }
@@ -689,7 +786,7 @@ export class Game {
     z.c.fallDir = Math.random() < 0.5 ? 1 : -1;
     if (z.c.current) z.c.current.paused = true;
     this.hud.killfeed(killer.name, killer.team, weaponId, ZNAME[z.type], head, this.teamId);
-    if (killer === this.p) this.creditPlayerKill(weaponId, head, z.def.reward, false);
+    if (killer === this.p) this.creditPlayerKill(weaponId, head, z.def.reward, false, z.type);
     else if (killer.kills !== undefined) { killer.kills++; killer.score += z.def.reward; }
   }
 
@@ -717,6 +814,7 @@ export class Game {
       this.session.challenges.push(c);
       SFX.sfxChallenge();
       this.hud.notify('CHALLENGE COMPLETE: ' + c.name.toUpperCase(), `Unlocked ${r.kind}: ${r.name}`, '#4de8ff', 3.4);
+      this.grantXP(XP.challenge, 'Challenge');
     }
   }
 
@@ -989,6 +1087,7 @@ export class Game {
       this.restock();
       for (const b of this.bots) if (!b.alive && this.tickets > 0) { b.respawnT = 0; b.deathT = 2; }
       this.p.score += 250 * (n - 1);
+      this.grantXP(XP.waveClear * (n - 1), `Wave ${n - 1} cleared`);
     }
   }
 
@@ -1034,6 +1133,7 @@ export class Game {
     if (this.ended || (this.paused && !this.isTdm)) { this.look.dx = this.look.dy = 0; return; }
     this.time += dt;
     if (this.isTdm) { this.clock -= dt; if (this.clock <= 0) { this.clock = 0; this.checkTdmEnd(); } }
+    else if (this.isRange) this.updateTargets(dt);
     else {
       this.navT -= dt;
       if (this.navT <= 0) {
@@ -1048,7 +1148,7 @@ export class Game {
     this.updatePlayer(dt);
     if (!DEBUG.freezeAI) {
       this.updateBots(dt);
-      if (!this.isTdm) { this.updateZombies(dt); this.updateWaves(dt); }
+      if (!this.isTdm && !this.isRange) { this.updateZombies(dt); this.updateWaves(dt); }
     }
     this.updateEffects(dt);
     this.updateHud(dt);
@@ -1119,6 +1219,7 @@ export class Game {
       if (p.reload.t >= p.reload.dur) {
         const a = p.ammo[id], take = Math.min(w.mag - a.mag, a.reserve);
         a.mag += take; a.reserve -= take; p.reload = null;
+        if (this.isRange) a.reserve = w.reserve; // unlimited spare ammo on the range
       }
     }
     if (p.melee >= 0) {
@@ -1170,7 +1271,8 @@ export class Game {
     const p = this.p, id = this.curWeapon(), a = p.ammo[id] || { mag: 0, reserve: 0 };
     this.hud.health(p.hp, p.maxHp);
     this.hud.ammo(id, a.mag, a.reserve, !!p.reload);
-    if (this.isTdm) this.hud.tdm(this.teamScore[this.teamId], this.teamScore[this.enemyId], this.clock, this.modeDef.scoreLimit, p.score);
+    if (this.isRange) this.hud.range(this.range, this.targets);
+    else if (this.isTdm) this.hud.tdm(this.teamScore[this.teamId], this.teamScore[this.enemyId], this.clock, this.modeDef.scoreLimit, p.score);
     else this.hud.wave(this.wave.n, this.zombiesLeft(), this.tickets, p.score);
     this.hud.streaks(p.streak, p.ready, p.used);
     const spreadPx = this.currentSpread() * (innerHeight / 2) / Math.tan((this.camera.fov * Math.PI / 180) / 2);
@@ -1219,6 +1321,7 @@ export class Game {
       const me = this.teamScore[this.teamId], them = this.teamScore[this.enemyId];
       result = me > them ? 'win' : me < them ? 'loss' : 'draw';
       if (result === 'win') this.reward(addStat('pvpWins'));
+      this.grantXP(XP[result], result === 'win' ? 'Victory' : result === 'loss' ? 'Match complete' : 'Draw');
     }
     saveProfile(true);
     this.hud.center('');
@@ -1226,6 +1329,7 @@ export class Game {
       mode: this.mode, result, teamScore: { ...this.teamScore }, myTeam: this.teamId, enemyTeam: this.enemyId,
       wave: this.wave.n, kills: this.p.kills, deaths: this.p.deaths, headshots: this.session.headshots, score: this.p.score,
       bestStreak: this.session.bestStreak, challenges: this.session.challenges,
+      xp: this.session.xp, levelUps: this.session.levelUps,
       map: MAPS[this.mapId].name, team: this.teamId,
     });
   }
@@ -1259,3 +1363,36 @@ export class Game {
 
 function angDiff(a, b) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }
 function turnTo(a, b, k) { return a + angDiff(a, b) * Math.min(1, k); }
+
+// Paper silhouette like a real range target: cream body, red rings, black centre
+function targetPaperTexture() {
+  return canvasTex(264, 392, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = '#efe4cf';
+    g.beginPath(); g.arc(132, 48, 34, 0, Math.PI * 2); g.fill();     // head
+    g.fillRect(114, 72, 36, 30);                                     // neck
+    g.beginPath();                                                   // shoulders + body
+    g.moveTo(12, 392); g.lineTo(12, 140); g.quadraticCurveTo(14, 100, 60, 96); g.lineTo(204, 96);
+    g.quadraticCurveTo(250, 100, 252, 140); g.lineTo(252, 392); g.closePath(); g.fill();
+    // paper grain
+    for (let i = 0; i < 1600; i++) { g.fillStyle = `rgba(120,95,60,${Math.random() * 0.06})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+    g.globalCompositeOperation = 'source-atop';
+    const cx = 132, cy = 216;
+    g.strokeStyle = '#c0282a'; g.lineWidth = 11;
+    for (const r of [64, 40]) { g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke(); }
+    g.fillStyle = '#c0282a'; g.beginPath(); g.arc(cx, cy, 18, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#1a1a1a'; g.beginPath(); g.arc(cx, cy, 5, 0, Math.PI * 2); g.fill();
+    g.globalCompositeOperation = 'source-over';
+  });
+}
+
+function rangeSignTexture(text) {
+  const t = canvasTex(256, 100, (g, w, h) => {
+    g.fillStyle = '#20262d'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#ffd34d'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
+    g.fillStyle = '#ffd34d'; g.font = '600 64px Teko, Rajdhani, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text, w / 2, h / 2 + 4);
+  });
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}

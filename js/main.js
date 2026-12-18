@@ -13,6 +13,7 @@ import { TEX } from './textures.js';
 import { MAPS } from './maps.js';
 import { TEAMS, WEAPONS, PRIMARIES, SECONDARIES } from './config.js';
 import { DebugMenu, isDevCombo, toggleDev, isDev } from './debug.js';
+import { levelInfo, rankName, MAX_LEVEL } from './progression.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -111,6 +112,7 @@ function boot(hotData) {
     }
     $('endBody').innerHTML = `<p class="endSub">${r.mode === 'tdm' ? 'Team Deathmatch' : 'Zombie Survival'} · ${esc(r.map)} · ${t.name}</p>
       <div class="endStats">${stats.map(([k, v]) => `<div><b>${v}</b><span>${esc(k)}</span></div>`).join('')}</div>
+      ${(() => { const li = levelInfo(getProfile().xp || 0); return `<div class="lvCard" style="margin-top:12px;text-align:left"><div class="lvTop"><span class="lvNum">${li.level}</span><div><b>+${r.xp.toLocaleString()} XP</b><div class="lvName">${esc(rankName(li.level))}${r.levelUps.length ? ` · ranked up ${r.levelUps.length}×` : ''}</div></div></div><div class="lvBar"><i style="width:${(li.frac * 100).toFixed(1)}%"></i></div><small>${li.level >= MAX_LEVEL ? 'Max level · prestige from the Career tab' : `${li.into.toLocaleString()} / ${li.need.toLocaleString()} XP`}</small></div>`; })()}
       ${r.challenges.length ? `<h3>Unlocked this game</h3><ul>${r.challenges.map((c) => `<li>${esc(c.name)}</li>`).join('')}</ul>` : ''}`;
     $('endScreen').classList.add('on');
   }

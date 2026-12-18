@@ -98,6 +98,29 @@ export const MAPS = {
   },
 };
 
+// Training range (only used by the Training Range mode — not in the map picker)
+MAPS.range = {
+  id: 'range', name: 'Training Range', desc: 'Outdoor firing range with three targets.',
+  half: 12, bounds: 64, ground: 'concrete', groundTile: 4,
+  sky: { top: '#3f83d6', bottom: '#dfe8ee' }, fog: { color: '#d6e2ea', near: 70, far: 220 },
+  sun: { color: '#fff4e0', intensity: 2.4, dir: [-0.4, 1, 0.6] }, hemi: { sky: '#cfe2ff', ground: '#8a8170', intensity: 1.1 },
+  teamSpawns: { IDF: [{ x: 0, z: 2.5, h: N }], PLO: [{ x: 0, z: 2.5, h: N }] },
+  zombieSpawns: [],
+  // distance = metres from the firing line (z = 0) to the target
+  targets: [{ x: -3.2, dist: 10 }, { x: 0.4, dist: 25 }, { x: 3.6, dist: 50 }],
+  build(b) {
+    b.wallZ(-11, -62, 9, 3.2, 0.6, 'concrete');
+    b.wallZ(11, -62, 9, 3.2, 0.6, 'concrete');
+    b.wallX(9, -11, 11, 3.2, 0.6, 'concrete');
+    b.box(0, -60, 22, 3, 4.2, 'sandbag');          // backstop berm
+    b.box(0, -0.9, 9, 0.5, 0.8, 'wood');           // firing-line bench
+    b.box(-7.5, -0.9, 4, 0.5, 0.8, 'wood');
+    b.box(7.5, -0.9, 4, 0.5, 0.8, 'wood');
+    b.box(-10.2, -5, 0.6, 0.6, 2.6, 'wood'); b.box(10.2, -5, 0.6, 0.6, 2.6, 'wood');
+    b.rocksRing(80, 22, '#9a8f7a');
+  },
+};
+
 export const MAP_LIST = ['outpost', 'village', 'warehouse'];
 
 // ------------------------------------------------------------------

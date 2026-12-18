@@ -8,6 +8,8 @@ function defaults() {
     team: 'IDF',
     map: 'outpost',
     mode: 'zombies',
+    xp: 0,
+    prestige: 0,
     loadout: { primary: 'tavor', secondary: 'jericho' },
     weaponSkins: {},            // gunId -> skinId
     operatorSkin: 'standard',

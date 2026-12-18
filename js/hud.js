@@ -1,5 +1,6 @@
 // In-game HUD: health, ammo, minimap (CoD style), killfeed, streaks, scoreboard
 import { KILLSTREAKS, TEAMS, WEAPONS } from './config.js';
+import { PRESTIGE_COLORS, MAX_LEVEL } from './progression.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -42,10 +43,28 @@ export class Hud {
     $('ammoRes').textContent = WEAPONS[weaponId].reserve === 0 ? '' : '/ ' + reserve;
   }
 
+  // CoD-style "+100" popups next to the crosshair; quick kills add up
+  xpPop(amount, label) {
+    this.xpAcc = (this.xpT > 0 ? this.xpAcc : 0) + amount;
+    this.xpT = 1.5;
+    const el = $('xpPop');
+    el.innerHTML = `<b>+${this.xpAcc}</b><span>${esc(label)}</span>`;
+    el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  }
+
+  levelBar(info, prestige) {
+    $('xpFill').style.width = (info.frac * 100).toFixed(1) + '%';
+    const pc = PRESTIGE_COLORS[prestige] || '#9aa3ad';
+    $('lvlBadge').innerHTML = `${prestige ? `<i class="pbadge" style="--pc:${pc}">${prestige}</i>` : ''}<b>Lv ${info.level}</b>`;
+    $('xpText').textContent = info.level >= MAX_LEVEL ? 'Max level' : `${info.into.toLocaleString()} / ${info.need.toLocaleString()} XP`;
+  }
+
   setMode(mode, myTeam, enemyTeam) {
     this.mode = mode;
-    $('waveBox').style.display = mode === 'tdm' ? 'none' : '';
+    $('waveBox').style.display = mode === 'zombies' ? '' : 'none';
     $('tdmBox').style.display = mode === 'tdm' ? '' : 'none';
+    $('rangeBox').style.display = mode === 'range' ? '' : 'none';
+    $('streakWrap').style.display = mode === 'range' ? 'none' : '';
     if (mode === 'tdm') {
       $('tdmMine').style.setProperty('--c', TEAMS[myTeam].css); $('tdmMineName').textContent = TEAMS[myTeam].name;
       $('tdmTheirs').style.setProperty('--c', TEAMS[enemyTeam].css); $('tdmTheirsName').textContent = TEAMS[enemyTeam].name;
@@ -57,6 +76,16 @@ export class Hud {
     const m = Math.floor(clock / 60), s = Math.floor(clock % 60);
     $('tdmClock').textContent = `${m}:${String(s).padStart(2, '0')}`;
     $('tdmSub').textContent = `First to ${limit} · ${score.toLocaleString()} pts`;
+  }
+
+  range(r, targets) {
+    const acc = r.shots ? Math.round((r.hits / r.shots) * 100) : 0;
+    const last = r.last ? `Last hit: ${r.last.dist} m · ${r.last.zone}${r.last.dmg ? ` · ${r.last.dmg} dmg` : ''}` : 'Shoot a target';
+    const html = `<div class="rT">Training range</div>
+      <div class="rS"><span><b>${r.shots}</b>shots</span><span><b>${r.hits}</b>hits</span><span><b>${acc}%</b>accuracy</span><span><b>${r.head}</b>head</span><span><b>${r.bull}</b>bullseye</span></div>
+      <div class="rP">${targets.map((t) => `<span>${t.dist} m <b>${t.hits}</b></span>`).join('')}</div>
+      <div class="rL">${esc(last)}</div><div class="rH">T clear targets · L change gun · R reload</div>`;
+    if (html !== this.rangeHtml) { $('rangeBox').innerHTML = html; this.rangeHtml = html; }
   }
 
   // angle: radians, positive = attacker to your left
@@ -110,8 +139,20 @@ export class Hud {
     setTimeout(() => d.remove(), 5200);
   }
 
-  notify(title, sub, color = '#ffd34d', dur = 2.6) {
-    this.notifyQ.push({ title, sub, color, dur });
+  // priority notices (killstreak ready) show straight away instead of waiting in line
+  notify(title, sub, color = '#ffd34d', dur = 2.6, priority = false) {
+    const n = { title, sub, color, dur, priority };
+    if (priority) {
+      this.notifyQ = this.notifyQ.filter((q) => !q.priority);
+      this.showNotice(n);
+    } else this.notifyQ.push(n);
+  }
+
+  showNotice(n) {
+    $('notifyTitle').textContent = n.title; $('notifyTitle').style.color = n.color;
+    $('notifySub').textContent = n.sub || '';
+    const el = $('notify'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+    this.notifyT = n.dur;
   }
 
   center(text, sub) {
@@ -131,19 +172,14 @@ export class Hud {
   }
 
   update(dt) {
+    if (this.xpT > 0) { this.xpT -= dt; if (this.xpT <= 0) $('xpPop').classList.remove('on'); }
     if (this.hitT > 0) { this.hitT -= dt; if (this.hitT <= 0) $('hitmarker').className = ''; }
     if (this.dmgT > 0) this.dmgT = Math.max(0, this.dmgT - dt * 0.8);
     $('vignette').style.opacity = this.dmgT;
     if (this.notifyT > 0) {
       this.notifyT -= dt;
       if (this.notifyT <= 0) $('notify').classList.remove('on');
-    } else if (this.notifyQ.length) {
-      const n = this.notifyQ.shift();
-      $('notifyTitle').textContent = n.title; $('notifyTitle').style.color = n.color;
-      $('notifySub').textContent = n.sub || '';
-      const el = $('notify'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
-      this.notifyT = n.dur;
-    }
+    } else if (this.notifyQ.length) this.showNotice(this.notifyQ.shift());
   }
 
   // CoD-style rotating minimap. s = state from the game.

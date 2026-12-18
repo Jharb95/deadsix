@@ -8,6 +8,7 @@ import { skinSwatch, TEX } from './textures.js';
 import { getProfile, saveProfile, isUnlocked, getWeaponSkin, challengeProgress, rewardInfo, unlockAll, resetProgress } from './save.js';
 import { setVolume, setVoice, initAudio, sfxClick } from './audio.js';
 import { isDev } from './debug.js';
+import { levelInfo, rankName, badgeHtml, canPrestige, doPrestige, PRESTIGE_COLORS, MAX_LEVEL, MAX_PRESTIGE, XP, TOTAL } from './progression.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -144,6 +145,7 @@ export class Menu {
     $('menuTeam').textContent = TEAMS[p.team].name;
     $('menuName').textContent = p.name;
     $('devBadge').style.display = isDev() ? '' : 'none';
+    $('menuLevel').innerHTML = badgeHtml(p);
   }
 
   show(tab) {
@@ -159,14 +161,14 @@ export class Menu {
   // ---------- PLAY
   render_play() {
     const p = getProfile();
-    const tags = { zombies: '4-player squad', tdm: '6v6 · AI fill' };
+    const tags = { zombies: '4-player squad', tdm: '6v6 · AI fill', range: 'Solo · no AI' };
     return `<h2>Deploy</h2>
     <h3>Game mode</h3>
     ${Object.values(MODES).map((m) => `<button class="mode ${p.mode === m.id ? 'on' : ''}" data-mode="${m.id}"><div><b>${esc(m.name)}</b><span>${esc(m.desc)}</span></div><em>${tags[m.id]}</em></button>`).join('')}
     <h3>Team</h3>
     <div class="teams">${Object.values(TEAMS).map((t) => `<button class="teamBtn ${p.team === t.id ? 'on' : ''}" data-team="${t.id}" style="--c:${t.css}"><b>${t.name}</b><span>${t.id === 'IDF' ? 'Blue team' : 'Red team'}</span></button>`).join('')}</div>
-    <h3>Map</h3>
-    <div class="maps">${MAP_LIST.map((id) => { const m = MAPS[id]; return `<button class="mapCard ${p.map === id ? 'on' : ''}" data-map="${id}" style="--a:${m.sky.top};--b:${m.sky.bottom}"><b>${m.name}</b><span>${esc(m.desc)}</span></button>`; }).join('')}</div>
+    ${p.mode === 'range' ? '<h3>Map</h3><p class="sub">Training Range has its own map: targets at 10, 25 and 50 m.</p>' : `<h3>Map</h3>
+    <div class="maps">${MAP_LIST.map((id) => { const m = MAPS[id]; return `<button class="mapCard ${p.map === id ? 'on' : ''}" data-map="${id}" style="--a:${m.sky.top};--b:${m.sky.bottom}"><b>${m.name}</b><span>${esc(m.desc)}</span></button>`; }).join('')}</div>`}
     <h3>Killstreaks</h3>
     <div class="ksList">${KILLSTREAKS.map((k) => `<div><b>${k.kills}</b><span><strong>${esc(k.name)}</strong> ${esc(k.desc)} <kbd>${k.key}</kbd></span></div>`).join('')}</div>
     <button class="deploy" data-act="deploy">Deploy</button>`;
@@ -202,7 +204,19 @@ export class Menu {
   render_challenges() {
     const p = getProfile();
     const done = CHALLENGES.filter((c) => p.completed.includes(c.id)).length;
-    return `<h2>Challenges</h2><p class="sub">${done} of ${CHALLENGES.length} complete · finish them to unlock skins</p>
+    const li = levelInfo(p.xp || 0), pr = p.prestige || 0;
+    const master = pr >= MAX_PRESTIGE && li.level >= MAX_LEVEL;
+    const levelCard = `<div class="lvCard"><div class="lvTop">${pr ? `<i class="pbadge" style="--pc:${PRESTIGE_COLORS[pr]}">${master ? 'M' : pr}</i>` : ''}<span class="lvNum">${li.level}</span><div><b>${esc(rankName(li.level))}</b><div class="lvName">${master ? 'Prestige Master' : pr ? `Prestige ${pr}` : 'No prestige yet'}</div></div></div>
+      <div class="lvBar"><i style="width:${(li.frac * 100).toFixed(1)}%"></i></div>
+      <small>${li.level >= MAX_LEVEL ? 'Max level reached' : `${li.into.toLocaleString()} / ${li.need.toLocaleString()} XP to level ${li.level + 1}`} · ${(TOTAL[MAX_LEVEL] - Math.min(TOTAL[MAX_LEVEL], p.xp || 0)).toLocaleString()} XP to 55</small>
+      ${canPrestige(p) ? `<button class="prestigeBtn" data-act="prestige">Enter Prestige ${pr + 1}</button><small>Resets you to level 1 with a new badge. Your skins and challenges stay.</small>` : ''}</div>`;
+    return `<h2>Level</h2>${levelCard}
+    <details><summary class="sub" style="cursor:pointer;margin:0 0 6px">How to earn XP</summary><div class="xpList">
+      <span>Team Deathmatch kill</span><b>${XP.pvpKill}</b><span>Headshot bonus</span><b>+${XP.pvpHead}</b><span>Knife bonus</span><b>+${XP.knife}</b>
+      <span>Zombie kill (walker / runner / brute)</span><b>${XP.zombieKill.walker} / ${XP.zombieKill.runner} / ${XP.zombieKill.brute}</b><span>Zombie headshot bonus</span><b>+${XP.zombieHead}</b>
+      <span>Wave cleared</span><b>${XP.waveClear} × wave</b><span>Win / lose a TDM match</span><b>${XP.win} / ${XP.loss}</b>
+      <span>Use a killstreak</span><b>${XP.streakUse}</b><span>Complete a challenge</span><b>${XP.challenge}</b></div></details>
+    <h2 style="margin-top:18px">Challenges</h2><p class="sub">${done} of ${CHALLENGES.length} complete · finish them to unlock skins</p>
     <div class="chals">${CHALLENGES.map((c) => {
       const prog = challengeProgress(c), complete = p.completed.includes(c.id), r = rewardInfo(c.reward);
       return `<div class="chal ${complete ? 'done' : ''}"><div class="chTop"><b>${esc(c.name)}</b><em style="color:${RARITY[r.rarity] || '#fff'}">${esc(r.name)}</em></div><span>${esc(c.desc)}</span><div class="prog"><i style="width:${(prog / c.target) * 100}%"></i></div><small>${complete ? 'Complete' : `${prog.toLocaleString()} / ${c.target.toLocaleString()}`} · ${r.kind}</small></div>`;
@@ -258,6 +272,10 @@ export class Menu {
     else if (d.wskin) { if (!isUnlocked('w:' + d.wskin)) return; p.weaponSkins[this.skinGun] = d.wskin; saveProfile(); this.show('armory'); }
     else if (d.oskin) { if (!isUnlocked('o:' + d.oskin)) return; p.operatorSkin = d.oskin; saveProfile(); this.show('armory'); }
     else if (d.quality) { p.settings.quality = d.quality; saveProfile(); this.applySettings(); this.show('settings'); }
+    else if (d.act === 'prestige') {
+      if (t.dataset.armed) { if (doPrestige()) { sfxClick(0.5); this.show('challenges'); this.refreshPreview(); } }
+      else { t.dataset.armed = '1'; t.textContent = 'Click again to confirm prestige'; }
+    }
     else if (d.act === 'unlockall') { unlockAll(); $('setMsg').textContent = 'All skins unlocked.'; }
     else if (d.act === 'reset') {
       if (t.dataset.armed) { resetProgress(); this.applySettings(); this.show('settings'); $('setMsg').textContent = 'Progress reset.'; }

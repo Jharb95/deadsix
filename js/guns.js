@@ -62,8 +62,19 @@ function makeTemplate(scene) {
     : compact
       ? new THREE.Vector3(0, top.y - 0.065, GRIP.z + (mz.z - GRIP.z) * 0.5)
       : new THREE.Vector3(0, top.y - 0.07, top.z + (mz.z - top.z) * 0.55);
+  // tallest bits in front of / behind the sight rail (iron sight posts) so a red dot can sit above them
+  let frontTop = -1, rearTop = -1;
+  for (const m of meshes) {
+    const pa = m.geo.attributes.position;
+    for (let i = 0; i < pa.count; i++) {
+      const z = pa.getZ(i), y = pa.getY(i), x = pa.getX(i);
+      if (Math.abs(x) > 0.03) continue;
+      if (z < top.z - 0.05 && y > frontTop) frontTop = y;
+      if (z > top.z + 0.05 && z < top.z + 0.2 && y > rearTop) rearTop = y;
+    }
+  }
   const leftWrist = pistol ? left.clone().add(new THREE.Vector3(-0.03, -0.03, 0.06)) : left.clone().add(new THREE.Vector3(-0.015, -0.035, compact ? 0.1 : 0.08));
-  return { meshes, muzzle: mz, left, leftWrist, sightY: top.y + (pistol ? 0.012 : 0.032), top, box, pistol, compact };
+  return { meshes, muzzle: mz, left, leftWrist, frontTop, rearTop, sightY: top.y + (pistol ? 0.012 : 0.032), top, box, pistol, compact };
 }
 
 export function hasGunModel(name) { return !!templates[name]; }
@@ -126,6 +137,8 @@ export function buildRealGun(name, skinId, skinMat, scale = 1) {
   outer.userData.left = fix(t.left);
   outer.userData.leftWrist = fix(t.leftWrist);
   outer.userData.compact = t.compact;
+  outer.userData.frontTop = fix(new THREE.Vector3(0, t.frontTop, 0)).y;
+  outer.userData.rearTop = fix(new THREE.Vector3(0, t.rearTop, 0)).y;
   outer.userData.sightY = fix(new THREE.Vector3(0, t.sightY, 0)).y;
   outer.userData.top = fix(t.top);
   return outer;

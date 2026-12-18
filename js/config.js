@@ -11,6 +11,7 @@ export const SAVE_KEY = 'deadsix.profile.v1';
 //  tdm     -> 12 players per lobby (6v6); AI bots fill empty slots until people join
 export const MODES = {
   zombies: { id: 'zombies', name: 'Zombie Survival', short: 'Zombies', squad: 4, lobby: 4, desc: 'Your 4-operator squad holds the line against endless waves.' },
+  range: { id: 'range', name: 'Training Range', short: 'Range', lobby: 1, desc: 'Three wooden targets at 10, 25 and 50 m to learn each gun\'s recoil. No AI, no XP.' },
   tdm: { id: 'tdm', name: 'Team Deathmatch', short: '6v6 TDM', teamSize: 6, lobby: 12, scoreLimit: 50, timeLimit: 600, desc: 'IDF vs PLO, 6v6. First team to 50 kills wins. AI fills empty slots.' },
 };
 

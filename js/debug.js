@@ -5,6 +5,7 @@
 // Note: the game runs fully in the browser, so this hides the tools from normal
 // players but isn't real security — that needs accounts on a server later.
 import { getProfile, saveProfile, unlockAll } from './save.js';
+import { TOTAL, MAX_LEVEL } from './progression.js';
 
 export const DEBUG = { god: false, ammo: false, enemyAim: 1, allyAim: 1, freezeAI: false };
 
@@ -62,7 +63,7 @@ export class DebugMenu {
       <h4>${g.isTdm ? 'Enemy aim' : 'AI aim'}</h4><div class="dbPills">${pill(g.isTdm ? 'enemyAim' : 'allyAim')}</div>
       ${g.isTdm ? `<h4>Ally aim</h4><div class="dbPills">${pill('allyAim')}</div>` : ''}
       <h4>Profile</h4>
-      <div class="dbGrid"><button data-act="unlock">Unlock all skins</button><button data-act="close">Close</button></div>`;
+      <div class="dbGrid"><button data-act="xp" data-v="5000">Give 5,000 XP</button><button data-act="xp" data-v="max">Jump to level 55</button><button data-act="unlock">Unlock all skins</button><button data-act="close">Close</button></div>`;
   }
 
   onClick(e) {
@@ -82,6 +83,7 @@ export class DebugMenu {
     else if (d.act === 'addEnemy') g.debugAddBot(true);
     else if (d.act === 'remEnemy') g.debugRemoveBot(true);
     else if (d.act === 'remAll') { while (g.bots.length) g.debugRemoveBot(null); }
+    else if (d.act === 'xp') { g.grantXP(d.v === 'max' ? Math.max(0, TOTAL[MAX_LEVEL] - (getProfile().xp || 0)) : +d.v, 'Debug'); return; }
     else if (d.act === 'unlock') { unlockAll(); t.textContent = 'Unlocked'; return; }
     this.render();
   }

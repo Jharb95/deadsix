@@ -126,8 +126,8 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
 @media(max-width:900px){#menuNav{top:70px;left:0;right:0;flex-direction:row;overflow-x:auto;padding:0 14px}#menuNav button{font-size:26px;border-left:0;border-bottom:3px solid transparent;padding:4px 8px}#menuNav button.on{border-bottom-color:var(--team)}#menuPanel{top:45%;padding-top:18px;border-left:0;border-top:1px solid var(--line)}.topbar .logo{font-size:36px}}
 </style>
 <div id="menu">
-  <div class="topbar"><div class="logo">DEAD <span>SIX</span></div><div class="who"><span id="devBadge" style="display:none">DEV</span><span id="menuName">Player</span><span id="menuTeam">IDF</span></div></div>
-  <nav id="menuNav"><button data-tab="play">Play</button><button data-tab="loadout">Loadout</button><button data-tab="armory">Armory</button><button data-tab="challenges">Challenges</button><button data-tab="settings">Settings</button><button data-tab="credits">Credits</button></nav>
+  <div class="topbar"><div class="logo">DEAD <span>SIX</span></div><div class="who"><span id="devBadge" style="display:none">DEV</span><span id="menuLevel"></span><span id="menuName">Player</span><span id="menuTeam">IDF</span></div></div>
+  <nav id="menuNav"><button data-tab="play">Play</button><button data-tab="loadout">Loadout</button><button data-tab="armory">Armory</button><button data-tab="challenges">Career</button><button data-tab="settings">Settings</button><button data-tab="credits">Credits</button></nav>
   <div id="menuPanel"></div>
 </div>
 
@@ -141,6 +141,11 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
 #waveBox .w{font:600 44px/0.9 Teko,sans-serif;color:#ff5a4d}
 #waveBox .s{font-size:15px;color:#dfe6ec}
 #scoreText{color:var(--gold)}
+#rangeBox{position:absolute;left:50%;top:12px;transform:translateX(-50%);text-align:center;background:rgba(0,0,0,.45);padding:6px 16px 8px;border-radius:8px;min-width:340px}
+#rangeBox .rT{font:600 26px/1 Teko,sans-serif;color:#ffd34d}
+#rangeBox .rS{display:flex;gap:14px;justify-content:center;font-size:13px;color:#c9d1d9}#rangeBox .rS b{display:block;font:600 24px/1 Teko,sans-serif;color:#fff}
+#rangeBox .rP{display:flex;gap:14px;justify-content:center;font-size:13px;color:#c9d1d9;margin-top:2px}#rangeBox .rP b{color:#ffd34d}
+#rangeBox .rL{font-size:13px;margin-top:2px}#rangeBox .rH{font-size:12px;color:#9aa3ad;margin-top:2px}
 #tdmBox{position:absolute;left:50%;top:12px;transform:translateX(-50%);text-align:center}
 .tdmRow{display:flex;align-items:center;gap:10px;justify-content:center}
 .tdmT{display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.45);border-bottom:3px solid var(--c);padding:2px 12px;border-radius:4px}
@@ -210,6 +215,21 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
 #scoreboard td i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px}
 #scoreboard tr.me td{color:var(--gold)}#scoreboard tr.dead td{opacity:.45}
 #fps{position:absolute;right:18px;top:0;font-size:12px;color:#9fdc6a;display:none}
+#xpPop{position:absolute;left:calc(50% + 38px);top:calc(50% + 14px);opacity:0;transition:opacity .25s}
+#xpPop.on{opacity:1}#xpPop b{display:block;font:600 30px/1 Teko,sans-serif;color:#ffd34d}#xpPop span{font-size:13px;color:#e9eef2}
+#xpBar{position:absolute;left:0;right:0;bottom:0;height:5px;background:rgba(0,0,0,.45)}
+#xpFill{height:100%;width:0;background:linear-gradient(90deg,#ffb020,#ffd34d);transition:width .4s}
+#xpText{position:absolute;left:50%;bottom:7px;transform:translateX(-50%);font-size:12px;color:#c9d1d9}
+#lvlBadge{display:inline-flex;align-items:center;gap:5px;margin-left:8px;font-size:15px;vertical-align:top;margin-top:4px}
+.pbadge{display:inline-grid;place-items:center;width:24px;height:26px;padding-top:2px;font:600 17px/1 Teko,sans-serif;font-style:normal;color:#111;background:var(--pc);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.who .lvl{font:600 22px Teko,sans-serif;background:rgba(255,255,255,.12);padding:1px 8px;border-radius:4px}
+.lvCard{padding:12px 14px;border-radius:8px;background:rgba(255,255,255,.05);border:1px solid var(--line);margin-bottom:10px}
+.lvTop{display:flex;align-items:center;gap:10px}.lvTop .pbadge{width:34px;height:34px;font-size:22px}
+.lvNum{font:600 44px/1 Teko,sans-serif}.lvName{color:var(--mute);font-size:15px}
+.lvBar{height:8px;background:rgba(255,255,255,.1);border-radius:4px;margin:8px 0 4px;overflow:hidden}.lvBar i{display:block;height:100%;background:linear-gradient(90deg,#ffb020,#ffd34d)}
+.lvCard small{color:var(--mute)}
+.prestigeBtn{margin-top:10px;width:100%;padding:10px;border-radius:6px;border:1px solid #ffd34d;background:rgba(255,211,77,.12);color:#ffd34d;font:600 24px/1 Teko,sans-serif}
+.xpList{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:14px;color:var(--mute)}.xpList b{color:var(--ink)}
 #hint{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);background:rgba(0,0,0,.55);padding:8px 14px;border-radius:6px;font-size:15px;opacity:0;transition:opacity .5s;text-align:center}
 #hint.on{opacity:1}
 </style>
@@ -218,6 +238,7 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
   <div id="scope"></div>
   <div id="mmWrap"><canvas id="minimap" width="190" height="190"></canvas><div id="mmLabel"></div></div>
   <div id="waveBox"><div class="w">WAVE <span id="waveNum">1</span></div><div class="s"><span id="zLeft">0</span> zombies left · <span id="tickets">25</span> squad lives · <span id="scoreText">0</span> pts</div></div>
+  <div id="rangeBox" style="display:none"></div>
   <div id="tdmBox" style="display:none"><div class="tdmRow"><div class="tdmT" id="tdmMine"><span id="tdmMineName">IDF</span><b id="tdmMineScore">0</b></div><div id="tdmClock">10:00</div><div class="tdmT" id="tdmTheirs"><b id="tdmTheirsScore">0</b><span id="tdmTheirsName">PLO</span></div></div><div id="tdmSub"></div></div>
   <div id="dmgDir"></div>
   <div id="killfeed"></div>
@@ -225,7 +246,9 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
   <div id="hitmarker"></div>
   <div id="notify"><div id="notifyTitle"></div><div id="notifySub"></div></div>
   <div id="centerMsg"></div>
-  <div id="healthBox"><div id="teamBadge">IDF</div><div class="hpRow"><div class="hpBar"><div id="hpFill"></div></div><div id="hpText">100</div></div></div>
+  <div id="xpPop"></div>
+  <div id="xpBar"><div id="xpFill"></div><span id="xpText"></span></div>
+  <div id="healthBox"><div id="teamBadge">IDF</div><span id="lvlBadge"></span><div class="hpRow"><div class="hpBar"><div id="hpFill"></div></div><div id="hpText">100</div></div></div>
   <div id="streakWrap"><div class="sc">Streak <span id="streakCount">0</span></div><div id="streaks"></div></div>
   <div id="ammoBox"><div id="weaponName"></div><div class="ammoRow"><span id="ammoMag">30</span> <span id="ammoRes">/ 120</span></div></div>
   <div id="scoreboard"></div>
@@ -242,7 +265,7 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
 .card .btns button{padding:12px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.06);font:600 28px/1 Teko,sans-serif}
 .card .btns button.primary{background:var(--team);border-color:var(--team);color:#fff}
 .endSub{color:var(--mute);margin:0 0 14px}
-.endStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:8px}
+.endStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .endStats div{background:rgba(255,255,255,.05);border-radius:8px;padding:8px}.endStats b{display:block;font:600 34px/1 Teko,sans-serif}.endStats span{color:var(--mute);font-size:13px}
 .card h3{font-size:24px;margin-top:16px;color:#4de8ff}
 #loadPick .card,#pause .card{max-height:92vh;overflow-y:auto}

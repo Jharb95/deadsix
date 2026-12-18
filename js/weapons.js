@@ -81,6 +81,7 @@ export function buildGunModel(weaponId, skinId) {
   if (def.gun && hasGunModel(def.gun)) {
     const g = buildRealGun(def.gun, skin, weaponSkinMaterial(skin), def.gunScale || 1);
     if (def.scope) addScope(g);
+    else if (def.cls !== 'Pistol' && def.cls !== 'Streak') addRedDot(g, def.dotRaise || 0);
     return g;
   }
   return buildBlockGun(weaponId, skin);
@@ -93,6 +94,31 @@ function addScope(g) {
     [C(0.028, 0.004), 'lens', 0, y, t.z - 0.206], [B(0.02, 0.04, 0.025), 'metal', 0, t.y + 0.015, t.z - 0.08], [B(0.02, 0.04, 0.025), 'metal', 0, t.y + 0.015, t.z + 0.08]];
   for (const [geo, mk, x, yy, z] of parts) { const m = new THREE.Mesh(geo, MAT[mk]); m.position.set(x, yy, z); g.add(m); }
   g.userData.sightY = y;
+}
+
+// Red dot sight on the top rail (every gun except snipers and pistols).
+// A short open tube with a tinted lens and a glowing dot in the middle; ADS lines the dot up with the screen centre.
+const DOT = {
+  tube: new THREE.MeshStandardMaterial({ color: 0x1a1c1f, metalness: 0.6, roughness: 0.45, side: THREE.DoubleSide }),
+  glass: new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.12, depthWrite: false }),
+  dot: new THREE.MeshBasicMaterial({ color: 0xff2020 }),
+};
+function addRedDot(g, raise) {
+  const t = g.userData.top; if (!t) return;
+  const u = g.userData;
+  // centre the dot above the front post and the rear sight so neither blocks it
+  const r = 0.021, depth = 0.055, cz = t.z + 0.01;
+  const cy = Math.max(t.y + 0.034, (u.frontTop ?? -1) + 0.022, (u.rearTop ?? -1) + 0.016) + raise;
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(r, r, depth, 24, 1, true), DOT.tube);
+  tube.rotation.x = Math.PI / 2; tube.position.set(0, cy, cz);
+  const lip = new THREE.Mesh(new THREE.TorusGeometry(r, 0.0035, 6, 24), DOT.tube); lip.position.set(0, cy, cz - depth / 2);
+  const lip2 = lip.clone(); lip2.position.z = cz + depth / 2;
+  const glass = new THREE.Mesh(new THREE.CircleGeometry(r * 0.98, 24), DOT.glass); glass.position.set(0, cy, cz - depth / 2 + 0.004);
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0024, 12), DOT.dot); dot.position.set(0, cy, cz - depth / 2 + 0.006);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.026, cy - r - t.y + 0.004, 0.05), DOT.tube);
+  base.position.set(0, t.y + (cy - r - t.y) / 2, cz);
+  for (const m of [tube, lip, lip2, glass, dot, base]) g.add(m);
+  g.userData.sightY = cy;
 }
 
 function buildBlockGun(weaponId, skin) {
