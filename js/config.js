@@ -55,8 +55,17 @@ export const WEAPONS = {
   glock: { id: 'glock', name: 'Glock 18', cls: 'Pistol', slot: 'secondary', dmg: 19, head: 1.8, rpm: 1000, auto: true, mag: 20, reserve: 100, reload: 1.5, spread: 0.05, adsSpread: 0.016, recoil: 0.009, adsFov: 66, speedMul: 1.08, sound: 'pistol', model: 'pistol', gun: 'Pistol_Compact_West', sightY: 0.05, desc: 'Full auto machine pistol.' },
   // Killstreak weapon — not selectable in the loadout
   gdeagle: { id: 'gdeagle', name: 'Golden Desert Eagle', cls: 'Streak', slot: 'streak', dmg: 99999, oneShot: true, head: 1, rpm: 220, auto: false, mag: 4, reserve: 0, reload: 0, spread: 0.02, adsSpread: 0.001, recoil: 0.07, adsFov: 60, speedMul: 1.05, sound: 'deagle', model: 'deagle', gun: 'Pistol_Full_East', gunScale: 1.2, sightY: 0.058, pierce: 3, desc: 'One shot, one kill. Four bullets.' },
+  // Throwables (G = frag, Q = flashbang)
+  frag: { id: 'frag', name: 'Frag Grenade', cls: 'Lethal', slot: 'lethal', dmg: 170 },
+  flash: { id: 'flash', name: 'Flashbang', cls: 'Tactical', slot: 'tactical', dmg: 0 },
   // Melee (used for stats + kill feed)
   knife: { id: 'knife', name: 'Knife', cls: 'Knife', slot: 'melee', dmg: 200 },
+};
+
+// Grenades: how many you spawn with, fuse time, blast radius
+export const GRENADES = {
+  frag: { count: 2, fuse: 2.2, radius: 6.5, maxDmg: 170, key: 'G' },
+  flash: { count: 2, fuse: 1.4, radius: 14, blind: 3.2, key: 'Q' },
 };
 
 export const PRIMARIES = ['tavor', 'ak47', 'scar', 'uzi', 'mp5', 'negev', 'm24', 'svd', 'm1014', 'aa12', 'm870'];
@@ -129,9 +138,9 @@ export const CHALLENGES = [
 
 // Zombie types
 export const ZOMBIES = {
-  walker: { hp: 100, speed: 1.7, dmg: 20, scale: 1, color: 0x667a4c, joints: 0x3b2a20, anim: 'walk', reward: 100 },
-  runner: { hp: 70, speed: 4.3, dmg: 15, scale: 0.95, color: 0x8f9f72, joints: 0x4a2c24, anim: 'run', reward: 120 },
-  brute: { hp: 380, speed: 1.4, dmg: 35, scale: 1.32, color: 0x46553a, joints: 0x2a1c16, anim: 'walk', reward: 250 },
+  walker: { hp: 120, speed: 1.9, dmg: 20, scale: 1, color: 0x667a4c, joints: 0x3b2a20, anim: 'walk', reward: 100 },
+  runner: { hp: 85, speed: 4.5, dmg: 15, scale: 0.95, color: 0x8f9f72, joints: 0x4a2c24, anim: 'run', reward: 120 },
+  brute: { hp: 450, speed: 1.5, dmg: 35, scale: 1.32, color: 0x46553a, joints: 0x2a1c16, anim: 'walk', reward: 250 },
 };
 
 export const SQUAD_NAMES = ['Viper', 'Ghost', 'Hawk', 'Ranger', 'Atlas', 'Nomad', 'Raven', 'Saber', 'Bishop', 'Cobra', 'Falcon', 'Reaper', 'Wolf', 'Titan', 'Onyx', 'Specter', 'Jackal', 'Mako', 'Rook', 'Blaze', 'Havoc', 'Kodiak'];

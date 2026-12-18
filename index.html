@@ -145,7 +145,10 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
 #rangeBox .rT{font:600 26px/1 Teko,sans-serif;color:#ffd34d}
 #rangeBox .rS{display:flex;gap:14px;justify-content:center;font-size:13px;color:#c9d1d9}#rangeBox .rS b{display:block;font:600 24px/1 Teko,sans-serif;color:#fff}
 #rangeBox .rP{display:flex;gap:14px;justify-content:center;font-size:13px;color:#c9d1d9;margin-top:2px}#rangeBox .rP b{color:#ffd34d}
-#rangeBox .rL{font-size:13px;margin-top:2px}#rangeBox .rH{font-size:12px;color:#9aa3ad;margin-top:2px}
+#rangeBox .rL{font-size:13px;margin-top:2px}#rangeBox .rK{font-size:14px;color:#4dff88;margin-top:1px}
+.thp{display:inline-block;width:42px;height:5px;background:rgba(255,255,255,.18);border-radius:3px;vertical-align:middle;margin-left:4px;overflow:hidden}.thp i{display:block;height:100%;background:#4dff88}
+#nadeRow{display:flex;gap:10px;justify-content:flex-end;font-size:13px;color:#dfe6ec;margin-bottom:2px}#nadeRow .empty{opacity:.35}#nadeRow kbd{font-size:11px;padding:0 4px;margin-right:3px}
+#flashOv{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}#rangeBox .rH{font-size:12px;color:#9aa3ad;margin-top:2px}
 #tdmBox{position:absolute;left:50%;top:12px;transform:translateX(-50%);text-align:center}
 .tdmRow{display:flex;align-items:center;gap:10px;justify-content:center}
 .tdmT{display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.45);border-bottom:3px solid var(--c);padding:2px 12px;border-radius:4px}
@@ -235,6 +238,7 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
 </style>
 <div id="hud">
   <div id="vignette"></div>
+  <div id="flashOv"></div>
   <div id="scope"></div>
   <div id="mmWrap"><canvas id="minimap" width="190" height="190"></canvas><div id="mmLabel"></div></div>
   <div id="waveBox"><div class="w">WAVE <span id="waveNum">1</span></div><div class="s"><span id="zLeft">0</span> zombies left · <span id="tickets">25</span> squad lives · <span id="scoreText">0</span> pts</div></div>
@@ -250,10 +254,10 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
   <div id="xpBar"><div id="xpFill"></div><span id="xpText"></span></div>
   <div id="healthBox"><div id="teamBadge">IDF</div><span id="lvlBadge"></span><div class="hpRow"><div class="hpBar"><div id="hpFill"></div></div><div id="hpText">100</div></div></div>
   <div id="streakWrap"><div class="sc">Streak <span id="streakCount">0</span></div><div id="streaks"></div></div>
-  <div id="ammoBox"><div id="weaponName"></div><div class="ammoRow"><span id="ammoMag">30</span> <span id="ammoRes">/ 120</span></div></div>
+  <div id="ammoBox"><div id="nadeRow"></div><div id="weaponName"></div><div class="ammoRow"><span id="ammoMag">30</span> <span id="ammoRes">/ 120</span></div></div>
   <div id="scoreboard"></div>
   <div id="fps"></div>
-  <div id="hint">Click to lock aim · WASD move · Shift sprint · R reload · V knife · 3/4/5 killstreaks · Tab scores · Esc pause</div>
+  <div id="hint">Click to lock aim · WASD move · Shift sprint · R reload · V knife · G frag · Q flash · 3/4/5 killstreaks · Tab scores · Esc pause</div>
 </div>
 
 <style>

@@ -124,3 +124,23 @@ export function say(text) {
     speechSynthesis.cancel(); speechSynthesis.speak(u);
   } catch (e) { /* speech not available */ }
 }
+
+export function sfxThrow() { if (!ctx) return; const t = ctx.currentTime; noise(t, 0.2, { type: 'bandpass', freq: 900, q: 1, gain: 0.35, attack: 0.04, sweepTo: 2500 }); }
+export function sfxBounce(vol = 0.4) { if (!ctx || vol < 0.03) return; const t = ctx.currentTime; tone(t, 0.06, { type: 'triangle', freq: 700 + Math.random() * 300, gain: vol * 0.35 }); }
+export function sfxExplosion(vol = 1) {
+  if (!ctx || vol < 0.02) return;
+  const t = ctx.currentTime;
+  noise(t, 1.4, { freq: 900, gain: 1 * vol, decay: 1.4, sweepTo: 120 });
+  noise(t, 0.08, { type: 'highpass', freq: 2500, gain: 0.6 * vol, decay: 0.08 });
+  tone(t, 0.7, { freq: 65, to: 30, gain: 1 * vol });
+}
+export function sfxFlashbang(vol = 1) {
+  if (!ctx || vol < 0.02) return;
+  const t = ctx.currentTime;
+  noise(t, 0.35, { type: 'highpass', freq: 1800, gain: 1 * vol, decay: 0.35 });
+  tone(t, 0.25, { freq: 120, to: 50, gain: 0.7 * vol });
+}
+// tinnitus after being flashed
+export function sfxRing(strength = 1) { if (!ctx) return; const t = ctx.currentTime; tone(t, 2.5 * strength, { freq: 3400, gain: 0.12 * strength, attack: 0.05 }); }
+export function sfxTargetDown() { if (!ctx) return; const t = ctx.currentTime; noise(t, 0.25, { type: 'bandpass', freq: 400, q: 1.5, gain: 0.5 }); tone(t + 0.12, 0.12, { type: 'triangle', freq: 180, gain: 0.3 }); }
+export function sfxTargetUp() { if (!ctx) return; const t = ctx.currentTime; noise(t, 0.3, { type: 'bandpass', freq: 1200, q: 3, gain: 0.25, attack: 0.05 }); tone(t + 0.25, 0.08, { type: 'square', freq: 500, gain: 0.12 }); }

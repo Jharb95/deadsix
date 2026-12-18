@@ -8,9 +8,9 @@
 //  server can take over the state later — see net.js.
 // =============================================================
 import * as THREE from 'three';
-import { PLAYER, WEAPONS, TEAMS, KILLSTREAKS, UAV_TIME, ZOMBIES, SQUAD_NAMES, START_TICKETS, OPERATOR_SKINS, MODES, BOT_GUNS } from './config.js';
+import { PLAYER, WEAPONS, TEAMS, KILLSTREAKS, UAV_TIME, ZOMBIES, SQUAD_NAMES, START_TICKETS, OPERATOR_SKINS, MODES, BOT_GUNS, GRENADES } from './config.js';
 import { buildMap, NavGrid, MAPS } from './maps.js';
-import { createOperator, createZombie, playAction, poseZombieArms, poseOperatorArms, updateDeath, gunHoldOffset } from './characters.js';
+import { createOperator, createZombie, playAction, poseZombieArms, poseOperatorArms, updateDeath, gunHoldOffset, resetZombieAnim, playZombieDeath } from './characters.js';
 import { ViewModel, buildGunModel } from './weapons.js';
 import * as SFX from './audio.js';
 import { getProfile, addStat, setStatMax, getWeaponSkin, saveProfile, rewardInfo } from './save.js';
@@ -102,6 +102,152 @@ export class Game {
   restock() {
     const p = this.p;
     for (const id of p.slots) if (id && id !== 'gdeagle') p.ammo[id] = { mag: WEAPONS[id].mag, reserve: WEAPONS[id].reserve };
+    p.nades = { frag: GRENADES.frag.count, flash: GRENADES.flash.count };
+  }
+
+  // ------------------------------------------------------------ grenades
+  // G throws a frag, Q throws a flashbang. They bounce off walls and the ground, then go off on a fuse.
+  throwGrenade(kind) {
+    const p = this.p;
+    if (!p.alive || p.throwCd > 0 || p.swap || p.melee >= 0) return;
+    const unlimited = this.isRange || DEBUG.ammo;
+    if (!unlimited && p.nades[kind] <= 0) { SFX.sfxClick(); return; }
+    if (!unlimited) p.nades[kind]--;
+    p.throwCd = 0.9; p.throwT = 0; p.reload = null;
+    const cam = this.camera;
+    const fwd = V().set(0, 0, -1).applyQuaternion(cam.quaternion);
+    const right = V().set(1, 0, 0).applyQuaternion(cam.quaternion);
+    const pos = cam.position.clone().addScaledVector(fwd, 0.5).addScaledVector(right, -0.15).add(V().set(0, -0.12, 0));
+    const vel = fwd.clone().multiplyScalar(15).add(V().set(0, 3.2, 0)).add(V().set(p.vel.x * 0.6, 0, p.vel.z * 0.6));
+    const mesh = this.grenadeMesh(kind);
+    mesh.position.copy(pos);
+    this.scene.add(mesh);
+    this.grenades.push({ kind, mesh, pos, vel, fuse: GRENADES[kind].fuse, owner: p, spin: V().set(Math.random() * 8, Math.random() * 8, 0) });
+    SFX.sfxThrow();
+  }
+
+  grenadeMesh(kind) {
+    if (!this.nadeParts) {
+      this.nadeParts = {
+        fragBody: new THREE.SphereGeometry(0.055, 12, 10), fragTop: new THREE.CylinderGeometry(0.018, 0.022, 0.04, 8),
+        flashBody: new THREE.CylinderGeometry(0.034, 0.034, 0.12, 12), flashBand: new THREE.CylinderGeometry(0.036, 0.036, 0.02, 12),
+        olive: new THREE.MeshStandardMaterial({ color: 0x4b5a2a, roughness: 0.7 }), metal: new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.7, roughness: 0.35 }),
+        grey: new THREE.MeshStandardMaterial({ color: 0x5c6066, roughness: 0.6 }), band: new THREE.MeshStandardMaterial({ color: 0xd8d2b0, roughness: 0.6 }),
+      };
+    }
+    const P = this.nadeParts, g = new THREE.Group();
+    if (kind === 'frag') {
+      const b = new THREE.Mesh(P.fragBody, P.olive); b.castShadow = true; g.add(b);
+      const t = new THREE.Mesh(P.fragTop, P.metal); t.position.y = 0.06; g.add(t);
+    } else {
+      const b = new THREE.Mesh(P.flashBody, P.grey); b.castShadow = true; g.add(b);
+      const t = new THREE.Mesh(P.flashBand, P.band); g.add(t);
+    }
+    return g;
+  }
+
+  updateGrenades(dt) {
+    const camPos = this.camera.position;
+    for (let i = this.grenades.length - 1; i >= 0; i--) {
+      const g = this.grenades[i];
+      const steps = 3, h = dt / steps;
+      for (let s = 0; s < steps; s++) {
+        g.vel.y -= 18 * h;
+        g.pos.addScaledVector(g.vel, h);
+        const r = 0.07;
+        // ground
+        if (g.pos.y < r) {
+          g.pos.y = r;
+          if (Math.abs(g.vel.y) > 1.2) SFX.sfxBounce(0.5 / (1 + camPos.distanceTo(g.pos) * 0.1));
+          g.vel.y = Math.abs(g.vel.y) > 1 ? -g.vel.y * 0.35 : 0;
+          g.vel.x *= 0.7; g.vel.z *= 0.7;
+        }
+        // walls and props: push out along the shallowest axis and bounce
+        for (const c of this.map.colliders) {
+          if (g.pos.x < c.minX - r || g.pos.x > c.maxX + r || g.pos.y < c.minY - r || g.pos.y > c.maxY + r || g.pos.z < c.minZ - r || g.pos.z > c.maxZ + r) continue;
+          const pen = [[g.pos.x - (c.minX - r), 'x', -1], [(c.maxX + r) - g.pos.x, 'x', 1], [g.pos.y - (c.minY - r), 'y', -1], [(c.maxY + r) - g.pos.y, 'y', 1], [g.pos.z - (c.minZ - r), 'z', -1], [(c.maxZ + r) - g.pos.z, 'z', 1]];
+          pen.sort((a, b) => a[0] - b[0]);
+          const [d, ax, sgn] = pen[0];
+          g.pos[ax] += d * sgn;
+          if (g.vel[ax] * sgn < 0) {
+            if (Math.abs(g.vel[ax]) > 1.5) SFX.sfxBounce(0.5 / (1 + camPos.distanceTo(g.pos) * 0.1));
+            g.vel[ax] = -g.vel[ax] * 0.4;
+            for (const o of ['x', 'y', 'z']) if (o !== ax) g.vel[o] *= 0.8;
+          }
+        }
+      }
+      g.mesh.position.copy(g.pos);
+      const sp = Math.min(1, g.vel.length() / 6);
+      g.mesh.rotation.x += g.spin.x * dt * sp; g.mesh.rotation.y += g.spin.y * dt * sp;
+      g.fuse -= dt;
+      if (g.fuse <= 0) {
+        this.scene.remove(g.mesh);
+        this.grenades.splice(i, 1);
+        if (g.kind === 'frag') this.explodeFrag(g); else this.explodeFlash(g);
+      }
+    }
+  }
+
+  explodeFrag(g) {
+    const def = GRENADES.frag, pos = g.pos;
+    const eye = _v1.set(pos.x, pos.y + 0.25, pos.z).clone();
+    const victims = [];
+    for (const z of this.zombies) if (!z.dead) victims.push(z);
+    for (const b of this.bots) if (b.alive && (b.team !== this.teamId)) victims.push(b);
+    if (this.targets) for (const t of this.targets) victims.push(t);
+    if (this.p.alive && !this.isRange) victims.push(this.p);
+    let hitAny = false, killed = false;
+    for (const v of victims) {
+      const c = V().set(v.pos.x, v.pos.y + (v.kind === 'target' ? 1.3 : 1.0), v.pos.z);
+      const d = c.distanceTo(eye);
+      if (d > def.radius || !this.los(eye, c)) continue;
+      let dmg = def.maxDmg * Math.pow(1 - d / def.radius, 0.7);
+      if (v === this.p) dmg *= 0.6; // you can hurt yourself, but less
+      if (dmg < 1) continue;
+      if (v !== this.p) hitAny = true;
+      if (v.kind === 'target') this.range.last = { dist: v.dist, zone: 'Grenade', dmg: Math.round(dmg) };
+      if (this.damage(v, dmg, false, g.owner, 'frag', c)) killed = killed || v !== this.p;
+    }
+    if (hitAny && g.owner === this.p) { this.hud.hitmarker(killed ? 'kill' : 'hit'); SFX.sfxHit(false); if (killed) SFX.sfxKill(); }
+    // effects
+    this.burst(pos, 45, 0xffa030, 9, 1.2);
+    this.burst(pos, 35, 0x4a4540, 5, 1.5);
+    this.burst(pos, 20, 0x2a241e, 3, 2);
+    this.exLight.position.set(pos.x, pos.y + 0.6, pos.z); this.exLight.intensity = 260;
+    const dc = this.camera.position.distanceTo(pos);
+    SFX.sfxExplosion(1 / (1 + dc * 0.05));
+    this.shake = Math.max(this.shake || 0, Math.max(0, 1 - dc / 22));
+    if (pos.y < 0.2) this.decal(V().set(pos.x, 0.01, pos.z), _v2.set(0, 1, 0));
+  }
+
+  explodeFlash(g) {
+    const def = GRENADES.flash, pos = g.pos;
+    const eye = V().set(pos.x, pos.y + 0.2, pos.z);
+    this.burst(pos, 30, 0xffffff, 6, 1);
+    this.exLight.position.copy(eye); this.exLight.intensity = 400;
+    const dc = this.camera.position.distanceTo(pos);
+    SFX.sfxFlashbang(1 / (1 + dc * 0.04));
+    // you
+    const p = this.p;
+    if (p.alive && dc < def.radius && this.los(eye, this.camera.position)) {
+      const fwd = V().set(0, 0, -1).applyQuaternion(this.camera.quaternion);
+      const toFlash = V().subVectors(eye, this.camera.position).normalize();
+      const facing = Math.max(0, fwd.dot(toFlash));
+      const amt = (1 - dc / def.radius) * (0.35 + 0.65 * facing);
+      if (amt > 0.05) { this.hud.flash(def.blind * amt + 0.4); SFX.sfxRing(Math.min(1, amt + 0.2)); }
+    }
+    // bots and zombies get stunned (can't shoot / barely move)
+    const stun = (v, d) => { v.stun = Math.max(v.stun || 0, 1 + 3 * (1 - d / def.radius)); };
+    for (const b of this.bots) {
+      if (!b.alive) continue;
+      const c = V().set(b.pos.x, 1.5, b.pos.z), d = c.distanceTo(eye);
+      if (d < def.radius && this.los(eye, c)) stun(b, d);
+    }
+    for (const z of this.zombies) {
+      if (z.dead) continue;
+      const c = V().set(z.pos.x, 1.4, z.pos.z), d = c.distanceTo(eye);
+      if (d < def.radius && this.los(eye, c)) stun(z, d);
+    }
   }
 
   respawnPlayer(first) {
@@ -113,7 +259,7 @@ export class Game {
     p.yaw = sp.h; p.pitch = 0;
     p.hp = p.maxHp = PLAYER.baseHp; p.alive = true;
     p.spawnProt = this.isTdm ? 1.5 : 0;
-    p.slots[2] = null; p.cur = 0; p.reload = null; p.swap = null; p.melee = -1;
+    p.slots[2] = null; p.cur = 0; p.reload = null; p.swap = null; p.melee = -1; p.throwT = -1; p.throwCd = 0;
     p.streak = 0; p.used = {}; // earned-but-unused streaks stay in p.ready
     this.restock();
     this.vm.setWeapon(p.slots[0], getWeaponSkin(p.slots[0]), this.sleeveColor);
@@ -125,6 +271,7 @@ export class Game {
   loadoutChanged() {
     const lo = this.profile.loadout, p = this.p;
     if (p.slots[0] === lo.primary && p.slots[1] === lo.secondary) { this.pendingLoadout = false; return; }
+    if (this.isRange) { this.applyLoadoutNow(); return; } // you can't respawn on the range, so swap right away
     this.pendingLoadout = true;
   }
 
@@ -193,33 +340,40 @@ export class Game {
 
   // ---------- training range targets ----------
   // Paper silhouette on a plywood board with two wooden legs. Targets are their own entities
-  // (kind: 'target'): they take hits, wobble and keep score, but never die and never shoot back.
+  // (kind: 'target'): they have 100 HP like a player, fall back when "killed", record the
+  // time-to-kill, and stand back up 2 seconds later. They never shoot back.
   createTargets() {
     this.targets = [];
-    this.range = { shots: 0, hits: 0, head: 0, bull: 0, last: null };
+    this.range = { shots: 0, hits: 0, head: 0, bull: 0, last: null, lastKill: null };
     const paper = targetPaperTexture();
     const wood = new THREE.MeshStandardMaterial({ map: TEX.wood, roughness: 0.85 });
     const ply = new THREE.MeshStandardMaterial({ color: 0x8a6a45, map: TEX.wood, roughness: 0.9 });
     const paperMat = new THREE.MeshStandardMaterial({ map: paper, transparent: true, alphaTest: 0.5, roughness: 1 });
+    this.holeGeo = new THREE.PlaneGeometry(0.03, 0.03);
+    this.holeMat = new THREE.MeshBasicMaterial({ map: decalTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
     for (const d of MAPS.range.targets) {
       const z = -d.dist;
       const g = new THREE.Group(); g.position.set(d.x, 0, z);
-      for (const sx of [-0.3, 0.3]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.0, 0.07), wood); post.position.set(sx, 0.5, 0); post.castShadow = true; g.add(post); }
-      const face = new THREE.Group(); face.position.y = 0.85; g.add(face);
+      for (const sx of [-0.3, 0.3]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.86, 0.07), wood); post.position.set(sx, 0.43, -0.06); post.castShadow = true; g.add(post); }
+      const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.05, 0.08), wood); hinge.position.set(0, 0.85, -0.04); g.add(hinge);
+      const face = new THREE.Group(); face.position.y = 0.85; g.add(face); // pivots at its base so it can fall back
       const board = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.1, 0.04), ply); board.position.y = 0.55; board.castShadow = true; board.receiveShadow = true; face.add(board);
       const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.98), paperMat); sheet.position.set(0, 0.55, 0.022); face.add(sheet);
       const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: rangeSignTexture(`${d.dist} m`), depthWrite: false }));
       sign.scale.set(0.9, 0.36, 1); sign.position.set(0, 2.35, 0); g.add(sign);
       this.scene.add(g);
-      // legs block movement; the board blocks walking but bullets are tested against the paper first
-      this.map.colliders.push({ minX: d.x - 0.4, maxX: d.x + 0.4, minY: 0, maxY: 1.95, minZ: z - 0.05, maxZ: z + 0.02 });
-      this.targets.push({ id: 't' + nextId++, kind: 'target', name: `${d.dist} m`, dist: d.dist, pos: new THREE.Vector3(d.x, 0, z), group: g, face, hits: 0, head: 0, bull: 0, wob: 0, wobV: 0 });
+      this.map.colliders.push({ minX: d.x - 0.4, maxX: d.x + 0.4, minY: 0, maxY: 0.86, minZ: z - 0.1, maxZ: z });
+      this.targets.push({
+        id: 't' + nextId++, kind: 'target', name: `${d.dist} m`, dist: d.dist, pos: new THREE.Vector3(d.x, 0, z), group: g, face,
+        hp: 100, maxHp: 100, down: false, downT: 0, fall: 0, firstHitT: -1, lifeHits: 0,
+        hits: 0, head: 0, bull: 0, wob: 0, wobV: 0, holes: [],
+      });
     }
   }
 
-  // Ray vs the paper face. Head = the silhouette's head circle.
+  // Ray vs the paper face. Head = the silhouette's head circle. Fallen targets can't be hit.
   targetHit(t, o, d) {
-    if (Math.abs(d.z) < 1e-6) return null;
+    if (t.down || t.fall > 0.05 || Math.abs(d.z) < 1e-6) return null;
     const pz = t.pos.z + 0.024;
     const tt = (pz - o.z) / d.z;
     if (tt <= 0) return null;
@@ -238,23 +392,52 @@ export class Game {
     if (onPaper) { t.hits++; this.range.hits++; }
     if (head) { t.head++; this.range.head++; }
     if (zone === 'Bullseye') { t.bull++; this.range.bull++; }
+    t.lifeHits++;
     this.range.last = { dist: t.dist, zone, dmg: Math.round(dmg) };
-    this.decal(point, _v2.set(0, 0, 1));
+    // bullet hole stuck to the target face, so it falls and stands up with it
+    let hole;
+    if (t.holes.length < 90) { hole = new THREE.Mesh(this.holeGeo, this.holeMat); t.face.add(hole); t.holes.push(hole); }
+    else { hole = t.holes.shift(); t.holes.push(hole); }
+    hole.position.set(x, point.y - 0.85, 0.026); hole.rotation.z = Math.random() * 6; hole.visible = true;
     this.burst(point, 4, 0xe9dcc2, 1.5);
+  }
+
+  // Damage from bullets, knife or grenades. Returns true when the target goes down.
+  damageTarget(t, dmg, weaponId) {
+    if (t.down) return false;
+    if (t.firstHitT < 0) t.firstHitT = this.time;
+    t.hp -= dmg; t.wobV += 1.4;
+    if (t.hp > 0) return false;
+    t.hp = 0; t.down = true; t.downT = 0;
+    const w = WEAPONS[weaponId];
+    this.range.lastKill = { dist: t.dist, ttk: Math.max(0, this.time - t.firstHitT), hits: t.lifeHits, gun: w ? w.name : weaponId };
+    SFX.sfxTargetDown();
+    return true;
   }
 
   updateTargets(dt) {
     for (const t of this.targets) {
       t.wobV += (-t.wob * 70 - t.wobV * 7) * dt;
       t.wob += t.wobV * dt;
-      t.face.rotation.x = -t.wob * 0.06;
+      if (t.down) {
+        t.downT += dt;
+        t.fall = Math.min(1, t.fall + dt / 0.25);
+        if (t.downT >= 2) { t.down = false; SFX.sfxTargetUp(); } // stand back up after 2 seconds
+      } else if (t.fall > 0) {
+        t.fall = Math.max(0, t.fall - dt / 0.6);
+        if (t.fall === 0) { t.hp = t.maxHp; t.firstHitT = -1; t.lifeHits = 0; }
+      }
+      const f = t.fall < 1 ? t.fall * t.fall * (3 - 2 * t.fall) : 1; // smoothstep
+      t.face.rotation.x = -f * 1.45 - t.wob * 0.06;
     }
   }
 
   clearTargets() {
-    for (const d of this.decals) d.visible = false;
-    for (const t of this.targets) { t.hits = 0; t.head = 0; t.bull = 0; }
-    this.range.shots = 0; this.range.hits = 0; this.range.head = 0; this.range.bull = 0; this.range.last = null;
+    for (const t of this.targets) {
+      for (const h of t.holes) h.visible = false;
+      t.hits = 0; t.head = 0; t.bull = 0; t.hp = t.maxHp; t.firstHitT = -1; t.lifeHits = 0;
+    }
+    this.range.shots = 0; this.range.hits = 0; this.range.head = 0; this.range.bull = 0; this.range.last = null; this.range.lastKill = null;
     this.hud.notify('TARGETS CLEARED', '', '#ffd34d', 1.2, true);
   }
 
@@ -318,7 +501,7 @@ export class Game {
     b.pos.set(sp.x + (Math.random() - 0.5), 0, sp.z + (Math.random() - 0.5));
     b.vel.set(0, 0, 0);
     b.h = sp.h; b.hp = b.maxHp = 100; b.alive = true; b.deathT = 0; b.target = null; b.goal = null;
-    b.spawnProt = this.isTdm ? 1.5 : 0;
+    b.spawnProt = this.isTdm ? 1.5 : 0; b.stun = 0;
     b.c.model.rotation.x = 0; b.c.root.position.copy(b.pos); b.c.root.visible = true;
     if (b.c.current) b.c.current.paused = false;
     playAction(b.c, 'idle', 0);
@@ -369,7 +552,8 @@ export class Game {
     if (c === 'KeyR') this.startReload();
     else if (c === 'Digit1') this.switchTo(0);
     else if (c === 'Digit2') this.switchTo(1);
-    else if (c === 'KeyQ') this.switchTo(this.p.last);
+    else if (c === 'KeyG') this.throwGrenade('frag');
+    else if (c === 'KeyQ') this.throwGrenade('flash');
     else if (c === 'Digit3') this.useStreak('uav');
     else if (c === 'Digit4') this.useStreak('armor');
     else if (c === 'Digit5') this.useStreak('gdeagle');
@@ -474,6 +658,10 @@ export class Game {
     this.scene.add(this.pts);
     this.mLight = new THREE.PointLight(0xffc070, 0, 9, 2);
     this.scene.add(this.mLight);
+    this.exLight = new THREE.PointLight(0xffb060, 0, 24, 2);
+    this.scene.add(this.exLight);
+    this.grenades = [];
+    this.shake = 0;
   }
 
   tracer(a, b) {
@@ -518,6 +706,7 @@ export class Game {
     this.pts.geometry.attributes.position.needsUpdate = true;
     this.pts.geometry.attributes.color.needsUpdate = true;
     if (this.mLight.intensity > 0) this.mLight.intensity = Math.max(0, this.mLight.intensity - dt * 400);
+    if (this.exLight.intensity > 0) this.exLight.intensity = Math.max(0, this.exLight.intensity - dt * 900);
   }
 
   // ------------------------------------------------------------ physics
@@ -580,8 +769,9 @@ export class Game {
   // Head sphere + body box for any character with a skeleton (zombies and bots)
   hitTest(ent, o, d) {
     const s = ent.def ? ent.def.scale : 1;
-    ent.c.bones.head.getWorldPosition(_v1); _v1.y += 0.09 * s;
-    const hr = 0.15 * s;
+    if (ent.c.bones.head) { ent.c.bones.head.getWorldPosition(_v1); _v1.y += (ent.c.headOffset ?? 0.09) * s; }
+    else _v1.set(ent.pos.x, ent.pos.y + 1.62 * s, ent.pos.z); // model without a head bone
+    const hr = (ent.c.headR ?? 0.15) * s;
     const ox = o.x - _v1.x, oy = o.y - _v1.y, oz = o.z - _v1.z;
     const bq = ox * d.x + oy * d.y + oz * d.z, cq = ox * ox + oy * oy + oz * oz - hr * hr, disc = bq * bq - cq;
     let tHead = Infinity;
@@ -612,7 +802,7 @@ export class Game {
 
   playerFire() {
     const p = this.p, id = this.curWeapon(), w = WEAPONS[id], a = p.ammo[id];
-    if (p.fireCd > 0 || p.swap || p.reload || p.melee >= 0) return;
+    if (p.fireCd > 0 || p.swap || p.reload || p.melee >= 0 || p.throwT >= 0) return;
     if (!w.auto && this.mouse.consumed) return;
     this.mouse.consumed = true;
     if (a.mag <= 0) {
@@ -717,7 +907,7 @@ export class Game {
 
   // Generic damage: zombies, bots and the player. Returns true on a kill.
   damage(t, dmg, head, shooter, weaponId, point) {
-    if (t.kind === 'target') { t.wobV += head ? 2.2 : 1.4; return false; } // targets never die
+    if (t.kind === 'target') return this.damageTarget(t, dmg, weaponId);
     if (t.kind === 'zombie') {
       if (t.dead) return false;
       t.hp -= dmg; t.flinch = 0.12;
@@ -784,7 +974,7 @@ export class Game {
   killZombie(z, killer, weaponId, head) {
     z.dead = true; z.deathT = 0;
     z.c.fallDir = Math.random() < 0.5 ? 1 : -1;
-    if (z.c.current) z.c.current.paused = true;
+    playZombieDeath(z.c);
     this.hud.killfeed(killer.name, killer.team, weaponId, ZNAME[z.type], head, this.teamId);
     if (killer === this.p) this.creditPlayerKill(weaponId, head, z.def.reward, false, z.type);
     else if (killer.kills !== undefined) { killer.kills++; killer.score += z.def.reward; }
@@ -794,7 +984,7 @@ export class Game {
     v.alive = false; v.deaths++; v.deathT = 0; v.hp = 0;
     const kName = killer ? killer.name : '?';
     this.hud.killfeed(kName, killer && killer.team, weaponId, v.name, head, this.teamId, v.team);
-    if (killer && killer.kind !== 'zombie') {
+    if (killer && killer !== v && killer.kind !== 'zombie') {
       if (killer === this.p) this.creditPlayerKill(weaponId, head, 100, true);
       else { killer.kills++; killer.score += 100 + (head ? 50 : 0); }
       if (this.isTdm) { this.teamScore[killer.team]++; this.checkTdmEnd(); }
@@ -821,8 +1011,8 @@ export class Game {
   // ------------------------------------------------------------ zombies
   spawnZombie(forceType, counted = true) {
     const n = Math.max(1, this.wave.n), r = Math.random();
-    const bruteP = n >= 5 ? Math.min(0.15, 0.03 * (n - 4)) : 0;
-    const runP = n >= 3 ? Math.min(0.4, 0.08 * (n - 2)) : 0;
+    const bruteP = n >= 4 ? Math.min(0.18, 0.04 * (n - 3)) : 0;
+    const runP = n >= 2 ? Math.min(0.45, 0.1 * (n - 1)) : 0;
     const type = forceType || (r < bruteP ? 'brute' : r < bruteP + runP ? 'runner' : 'walker');
     const spots = MAPS[this.mapId].zombieSpawns;
     const humans = this.humans();
@@ -840,16 +1030,16 @@ export class Game {
     }
     z.c.model.rotation.x = 0;
     z.c.root.position.y = 0;
-    if (z.c.current) { z.c.current.paused = false; z.c.current.play(); }
+    resetZombieAnim(z.c);
     z.pos.set(sp[0] + (Math.random() - 0.5) * 3, 0, sp[1] + (Math.random() - 0.5) * 3);
     z.vel.set(0, 0, 0);
     z.h = Math.atan2(z.pos.x, z.pos.z);
     // a bit tougher than before since the squad is now 4 instead of 6
-    z.maxHp = z.hp = def.hp * (1 + (n - 1) * 0.11);
+    z.maxHp = z.hp = def.hp * (1 + (n - 1) * 0.15);
     z.speed = def.speed + (type === 'walker' ? Math.min(0.9, (n - 1) * 0.07) : type === 'runner' ? Math.min(0.8, (n - 3) * 0.05) : 0);
     z.speed *= 0.9 + Math.random() * 0.2;
     z.dead = false; z.deathT = 0; z.attackCd = 0.6; z.targetT = 0; z.target = null; z.losT = 0; z.los = false;
-    z.groanT = 1 + Math.random() * 5; z.flinch = 0; z.sway = Math.random() * 6;
+    z.groanT = 1 + Math.random() * 5; z.flinch = 0; z.sway = Math.random() * 6; z.stun = 0;
     z.c.root.position.copy(z.pos); z.c.root.rotation.y = z.h; z.c.root.visible = true;
     this.scene.add(z.c.root);
     this.zombies.push(z);
@@ -870,7 +1060,7 @@ export class Game {
       const z = this.zombies[i];
       if (z.dead) {
         z.deathT += dt;
-        updateDeath(z.c, z.deathT);
+        updateDeath(z.c, z.deathT, dt);
         if (z.deathT > 4) { this.scene.remove(z.c.root); this.zombies.splice(i, 1); this.zombiePool[z.type].push(z); }
         continue;
       }
@@ -881,11 +1071,14 @@ export class Game {
       }
       let mvx = 0, mvz = 0, speed = z.speed;
       if (z.flinch > 0) { z.flinch -= dt; speed *= 0.35; }
+      if (z.stun > 0) { z.stun -= dt; speed *= 0.2; z.attackCd = Math.max(z.attackCd, 0.3); }
       const t = z.target;
+      z.inReach = false;
       if (t) {
         const dx = t.pos.x - z.pos.x, dz = t.pos.z - z.pos.z, d = Math.hypot(dx, dz);
         const reach = 1.25 * z.def.scale;
         if (d < reach && Math.abs(t.pos.y - z.pos.y) < 1.4) {
+          z.inReach = true;
           z.h = turnTo(z.h, Math.atan2(-dx, -dz), dt * 8);
           z.attackCd -= dt;
           if (z.attackCd <= 0) {
@@ -914,10 +1107,14 @@ export class Game {
       const hs = Math.hypot(z.vel.x, z.vel.z);
       if (hs > 0.2) z.h = turnTo(z.h, Math.atan2(-z.vel.x, -z.vel.z), dt * 6);
       z.c.root.position.copy(z.pos); z.c.root.rotation.y = z.h;
-      if (z.c.current) z.c.current.timeScale = (z.type === 'runner' ? 0.85 : 0.75) * Math.max(0.25, hs / Math.max(1, z.def.speed));
+      if (z.c.quaternius) {
+        // real zombie animations: punch when in reach, otherwise walk / run matched to speed
+        if (z.inReach && z.stun <= 0) playAction(z.c, z.c.attackAnim, 0.15, 1.1);
+        else playAction(z.c, z.c.moveAnim, 0.2, Math.min(1.7, Math.max(0.35, hs / (z.type === 'runner' ? 4.2 : 1.5))));
+      } else if (z.c.current) z.c.current.timeScale = (z.type === 'runner' ? 0.85 : 0.75) * Math.max(0.25, hs / Math.max(1, z.def.speed));
       z.c.mixer.update(dt);
       const dc = Math.hypot(camPos.x - z.pos.x, camPos.z - z.pos.z);
-      if (dc < 40) { z.sway += dt * 2; poseZombieArms(z.c, z.type === 'runner' ? 0.45 : 0.9, Math.sin(z.sway)); }
+      if (dc < 40 && !z.c.quaternius) { z.sway += dt * 2; poseZombieArms(z.c, z.type === 'runner' ? 0.45 : 0.9, Math.sin(z.sway)); }
       z.groanT -= dt;
       if (z.groanT <= 0) { z.groanT = 3 + Math.random() * 6; SFX.sfxGroan(0.9 / (1 + dc * 0.12), z.type === 'brute' ? 0.7 : z.type === 'runner' ? 1.25 : 1); }
     }
@@ -971,12 +1168,13 @@ export class Game {
         continue;
       }
       if (b.spawnProt > 0) b.spawnProt -= dt;
+      if (b.stun > 0) { b.stun -= dt; b.target = null; b.targetT = 0.15; } // flashed: can't see anyone
       b.targetT -= dt;
       const tgtDead = b.target && (b.target.kind === 'zombie' ? b.target.dead : !b.target.alive);
       if (b.targetT <= 0 || tgtDead) {
         b.targetT = 0.3;
         const prev = b.target;
-        b.target = this.botAcquire(b);
+        b.target = b.stun > 0 ? null : this.botAcquire(b);
         if (b.target && b.target !== prev) b.react = (this.isTdm ? 0.35 + Math.random() * 0.45 : 0.1) / (b.team === this.teamId ? DEBUG.allyAim : DEBUG.enemyAim);
       }
       let mvx = 0, mvz = 0, speed = 4.4;
@@ -1051,7 +1249,7 @@ export class Game {
     const scale = isZ ? t.def.scale : 1;
     const d = Math.hypot(t.pos.x - b.pos.x, t.pos.z - b.pos.z);
     let chance;
-    if (isZ) chance = 0.45 + (d < 10 ? 0.25 : 0) - (t.type === 'runner' ? 0.15 : 0);
+    if (isZ) chance = 0.36 + (d < 10 ? 0.22 : 0) - (t.type === 'runner' ? 0.15 : 0);
     else {
       const tv = t.vel ? Math.hypot(t.vel.x, t.vel.z) : 0;
       chance = 0.24 + (d < 12 ? 0.22 : d < 25 ? 0.1 : 0) - (tv > 4 ? 0.08 : 0) - ((t.crouch || 0) > 0.5 ? 0.06 : 0);
@@ -1097,7 +1295,7 @@ export class Game {
       w.timer -= dt;
       if (this.p.alive) this.hud.center(`WAVE ${w.n}`, `Incoming in ${Math.ceil(w.timer)}`);
       if (w.timer <= 0) {
-        w.state = 'active'; w.toSpawn = 5 + w.n * 3; w.spawned = 0; w.spawnCd = 0;
+        w.state = 'active'; w.toSpawn = 8 + w.n * 5; w.spawned = 0; w.spawnCd = 0;
         if (this.p.alive) this.hud.center('');
         SFX.sfxWave(true);
         this.reward(setStatMax('bestWave', w.n));
@@ -1106,15 +1304,15 @@ export class Game {
     } else {
       w.spawnCd -= dt;
       const alive = this.zombies.reduce((n, z) => n + (z.dead ? 0 : 1), 0);
-      const maxAlive = Math.min(22, 10 + w.n);
-      if (w.spawned < w.toSpawn && alive < maxAlive && w.spawnCd <= 0) { this.spawnZombie(); w.spawnCd = Math.max(0.35, 1.4 - w.n * 0.07); }
+      const maxAlive = Math.min(30, 14 + w.n * 2);
+      if (w.spawned < w.toSpawn && alive < maxAlive && w.spawnCd <= 0) { this.spawnZombie(); w.spawnCd = Math.max(0.25, 1.0 - w.n * 0.06); }
       if (w.spawned >= w.toSpawn && alive === 0) { this.startIntermission(w.n + 1); saveProfile(); }
     }
   }
 
   zombiesLeft() {
     const w = this.wave;
-    if (w.state !== 'active') return 5 + w.n * 3;
+    if (w.state !== 'active') return 8 + w.n * 5;
     return w.toSpawn - w.spawned + this.zombies.reduce((n, z) => n + (z.dead ? 0 : 1), 0);
   }
 
@@ -1150,6 +1348,7 @@ export class Game {
       this.updateBots(dt);
       if (!this.isTdm && !this.isRange) { this.updateZombies(dt); this.updateWaves(dt); }
     }
+    this.updateGrenades(dt);
     this.updateEffects(dt);
     this.updateHud(dt);
   }
@@ -1205,6 +1404,8 @@ export class Game {
     if (this.time - p.lastHurt > PLAYER.regenDelay && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + PLAYER.regenRate * dt);
 
     p.fireCd -= dt;
+    if (p.throwCd > 0) p.throwCd = Math.max(0, p.throwCd - dt);
+    if (p.throwT !== undefined && p.throwT >= 0) { p.throwT += dt / 0.45; if (p.throwT >= 1) p.throwT = -1; }
     if (p.swap) {
       p.swap.t += dt;
       if (!p.swap.changed && p.swap.t >= p.swap.dur / 2) {
@@ -1238,6 +1439,11 @@ export class Game {
     if (p.onGround && hs > 0.5) p.bob += dt * hs * 1.6;
     cam.position.set(p.pos.x, p.pos.y + eye + (p.onGround ? Math.abs(Math.sin(p.bob)) * 0.03 * (1 - p.adsT) : 0), p.pos.z);
     cam.rotation.set(p.pitch, p.yaw, 0);
+    if (this.shake > 0) {
+      this.shake = Math.max(0, this.shake - dt * 1.8);
+      const s = this.shake * this.shake * 0.05;
+      cam.rotation.x += (Math.random() - 0.5) * s; cam.rotation.y += (Math.random() - 0.5) * s;
+    }
     const targetFov = baseFov + (cw.adsFov - baseFov) * p.adsT + (sprint ? 6 : 0);
     if (Math.abs(cam.fov - targetFov) > 0.01) { cam.fov = targetFov; cam.updateProjectionMatrix(); }
     const scoped = !!cw.scope && p.adsT > 0.88;
@@ -1245,7 +1451,7 @@ export class Game {
     this.vm.update(dt, {
       ads: p.adsT, bob: p.bob, moving: hs > 0.5 && p.onGround, sprint, kick: p.kick,
       reload: p.reload ? p.reload.t / p.reload.dur : -1,
-      swap: p.swap ? 1 - Math.abs(p.swap.t / p.swap.dur * 2 - 1) : 0,
+      swap: Math.max(p.swap ? 1 - Math.abs(p.swap.t / p.swap.dur * 2 - 1) : 0, p.throwT >= 0 ? Math.sin(p.throwT * Math.PI) * 0.8 : 0),
       melee: p.melee, lookDX: this.look.vdx, lookDY: this.look.vdy, scoped,
     });
     this.mLight.position.copy(cam.position);
@@ -1271,6 +1477,7 @@ export class Game {
     const p = this.p, id = this.curWeapon(), a = p.ammo[id] || { mag: 0, reserve: 0 };
     this.hud.health(p.hp, p.maxHp);
     this.hud.ammo(id, a.mag, a.reserve, !!p.reload);
+    if (p.nades) this.hud.nades(p.nades.frag, p.nades.flash, this.isRange || DEBUG.ammo);
     if (this.isRange) this.hud.range(this.range, this.targets);
     else if (this.isTdm) this.hud.tdm(this.teamScore[this.teamId], this.teamScore[this.enemyId], this.clock, this.modeDef.scoreLimit, p.score);
     else this.hud.wave(this.wave.n, this.zombiesLeft(), this.tickets, p.score);
@@ -1352,6 +1559,7 @@ export class Game {
     this.map.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.dispose) o.material.dispose(); });
     if (this.map.sun.shadow.map) this.map.sun.shadow.map.dispose();
     for (const z of this.zombies) z.c.mixer.stopAllAction();
+    document.getElementById('flashOv').style.opacity = 0;
     for (const b of this.bots) if (b.tag) { b.tag.material.map.dispose(); b.tag.material.dispose(); }
     this.hud.show(false);
     this.hud.scope(false);

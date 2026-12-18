@@ -81,12 +81,24 @@ export class Hud {
   range(r, targets) {
     const acc = r.shots ? Math.round((r.hits / r.shots) * 100) : 0;
     const last = r.last ? `Last hit: ${r.last.dist} m · ${r.last.zone}${r.last.dmg ? ` · ${r.last.dmg} dmg` : ''}` : 'Shoot a target';
+    const lk = r.lastKill ? `Last kill: ${r.lastKill.dist} m · ${r.lastKill.gun} · ${r.lastKill.hits} hit${r.lastKill.hits === 1 ? '' : 's'} · ${r.lastKill.ttk.toFixed(2)} s` : 'Each target has 100 HP, like a player';
     const html = `<div class="rT">Training range</div>
       <div class="rS"><span><b>${r.shots}</b>shots</span><span><b>${r.hits}</b>hits</span><span><b>${acc}%</b>accuracy</span><span><b>${r.head}</b>head</span><span><b>${r.bull}</b>bullseye</span></div>
-      <div class="rP">${targets.map((t) => `<span>${t.dist} m <b>${t.hits}</b></span>`).join('')}</div>
-      <div class="rL">${esc(last)}</div><div class="rH">T clear targets · L change gun · R reload</div>`;
+      <div class="rP">${targets.map((t) => `<span>${t.dist} m <b>${t.hits}</b> hits <i class="thp"><i style="width:${(t.hp / t.maxHp) * 100}%"></i></i></span>`).join('')}</div>
+      <div class="rL">${esc(last)}</div><div class="rK">${esc(lk)}</div><div class="rH">T clear targets · L change gun · G frag · Q flash</div>`;
     if (html !== this.rangeHtml) { $('rangeBox').innerHTML = html; this.rangeHtml = html; }
   }
+
+  nades(frag, flash, unlimited) {
+    const k = `${frag}|${flash}|${unlimited}`;
+    if (k === this.nadeKey) return;
+    this.nadeKey = k;
+    const n = (v) => unlimited ? '∞' : v;
+    $('nadeRow').innerHTML = `<span class="${frag || unlimited ? '' : 'empty'}"><kbd>G</kbd> Frag ×${n(frag)}</span><span class="${flash || unlimited ? '' : 'empty'}"><kbd>Q</kbd> Flash ×${n(flash)}</span>`;
+  }
+
+  // white-out from a flashbang; fades over `dur` seconds
+  flash(dur) { this.flashT = Math.max(this.flashT || 0, dur); this.flashMax = Math.max(this.flashT, 0.5); }
 
   // angle: radians, positive = attacker to your left
   damageDir(angle) {
@@ -172,6 +184,11 @@ export class Hud {
   }
 
   update(dt) {
+    if (this.flashT > 0) {
+      this.flashT = Math.max(0, this.flashT - dt);
+      const k = this.flashT / this.flashMax;
+      $('flashOv').style.opacity = Math.min(1, k * 1.6).toFixed(3);
+    }
     if (this.xpT > 0) { this.xpT -= dt; if (this.xpT <= 0) $('xpPop').classList.remove('on'); }
     if (this.hitT > 0) { this.hitT -= dt; if (this.hitT <= 0) $('hitmarker').className = ''; }
     if (this.dmgT > 0) this.dmgT = Math.max(0, this.dmgT - dt * 0.8);

@@ -236,7 +236,7 @@ export class Menu {
     <label class="check"><input id="setFps" type="checkbox" ${s.showFps ? 'checked' : ''}> Show FPS counter</label>
     <label class="check"><input id="setVoice" type="checkbox" ${s.voice ? 'checked' : ''}> Killstreak announcer voice</label>
     <h3>Controls</h3>
-    <div class="keys">${[['WASD', 'Move'], ['Mouse', 'Aim'], ['Left click', 'Shoot'], ['Right click', 'Aim down sights'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['C / Ctrl', 'Crouch'], ['R', 'Reload'], ['1 / 2 / Q / wheel', 'Switch weapon'], ['V or F', 'Knife'], ['3 / 4 / 5', 'Killstreaks'], ['Tab', 'Scoreboard'], ['Esc or P', 'Pause']].map(([k, v]) => `<div><kbd>${k}</kbd><span>${v}</span></div>`).join('')}</div>
+    <div class="keys">${[['WASD', 'Move'], ['Mouse', 'Aim'], ['Left click', 'Shoot'], ['Right click', 'Aim down sights'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['C / Ctrl', 'Crouch'], ['R', 'Reload'], ['1 / 2 / wheel', 'Switch weapon'], ['V or F', 'Knife'], ['G', 'Frag grenade'], ['Q', 'Flashbang'], ['L', 'Change loadout'], ['3 / 4 / 5', 'Killstreaks'], ['Tab', 'Scoreboard'], ['Esc or P', 'Pause']].map(([k, v]) => `<div><kbd>${k}</kbd><span>${v}</span></div>`).join('')}</div>
     ${isDev() ? `<h3>Developer</h3>
     <p class="sub">Dev mode is on. Press \` in a match for the debug menu.</p>
     <div class="row"><button class="ghost" data-act="unlockall">Unlock all skins</button><button class="ghost danger" data-act="reset">Reset progress</button></div>` : ''}
@@ -249,7 +249,7 @@ export class Menu {
     <p><b>Engine</b> three.js r187 (MIT licence).</p>
     <p><b>Operators</b> Soldier.glb from the three.js examples (Mixamo character and animations).</p>
     <p><b>Modes</b> Zombies lobbies hold 4 players; Team Deathmatch lobbies hold 12 (6v6). Until online play is added, AI bots fill every empty slot.</p>
-    <p><b>Zombies</b> Xbot.glb from the three.js examples (Mixamo X Bot), recoloured.</p>
+    <p><b>Zombies</b> "Zombie Apocalypse Kit" by Quaternius (CC0, quaternius.com). Thank you!</p>
     <p><b>Guns</b> "CC0 Flat Guns West" and "CC0 Flat Guns East" by Pichuliru (CC0, itch.io). Thank you!</p>
     <p><b>Grass texture</b> "Dark grass" from OpenGameArt.org, CC-BY 3.0 (via the three.js examples).</p>
     <p><b>Brick, hardwood, checker floor and crate textures</b> from the three.js examples textures folder.</p>

@@ -1,7 +1,7 @@
 // Boot: renderer, asset loading, menu <-> game switching, main loop
 import * as THREE from 'three';
 import { loadImageTextures, makeProceduralTextures } from './textures.js';
-import { loadCharacters } from './characters.js';
+import { loadCharacters, CHAR_BYTES } from './characters.js';
 import { loadGunModels } from './guns.js';
 import { loadProfile, getProfile, saveProfile } from './save.js';
 import { Hud } from './hud.js';
@@ -44,7 +44,7 @@ function boot(hotData) {
 
   // ---------- loading
   let texDone = 0, bytes = 0, total = 1;
-  const parts = { chars: [0, 6560625], guns: [0, 4380696] };
+  const parts = { chars: [0, CHAR_BYTES], guns: [0, 4380696] };
   const sum = () => { bytes = parts.chars[0] + parts.guns[0]; total = parts.chars[1] + parts.guns[1]; draw(); };
   const draw = () => {
     const f = Math.min(1, (bytes / total) * 0.85 + (texDone / 5) * 0.15);
