@@ -15,6 +15,7 @@ import { ViewModel, buildGunModel } from './weapons.js';
 import * as SFX from './audio.js';
 import { getProfile, addStat, setStatMax, getWeaponSkin, saveProfile, rewardInfo } from './save.js';
 import { decalTexture, TEX, canvasTex } from './textures.js';
+import { DEBUG } from './debug.js';
 
 const V = () => new THREE.Vector3();
 const _v1 = V(), _v2 = V(), _v3 = V(), _dir = V(), _flow = { x: 0, z: 0 };
@@ -102,6 +103,8 @@ export class Game {
     const p = this.p;
     const sp = this.pickSpawn(this.teamId);
     p.pos.set(sp.x, 0, sp.z); p.vel.set(0, 0, 0);
+    p.slots[0] = this.profile.loadout.primary; p.slots[1] = this.profile.loadout.secondary;
+    this.pendingLoadout = false;
     p.yaw = sp.h; p.pitch = 0;
     p.hp = p.maxHp = PLAYER.baseHp; p.alive = true;
     p.spawnProt = this.isTdm ? 1.5 : 0;
@@ -111,6 +114,23 @@ export class Game {
     this.vm.setWeapon(p.slots[0], getWeaponSkin(p.slots[0]), this.sleeveColor);
     this.hud.center('');
     if (!first && !this.isTdm) this.hud.notify('BACK IN THE FIGHT', `${this.tickets} squad lives left`, this.team.light, 1.6);
+  }
+
+  // Called from the pause menu's loadout picker
+  loadoutChanged() {
+    const lo = this.profile.loadout, p = this.p;
+    if (p.slots[0] === lo.primary && p.slots[1] === lo.secondary) { this.pendingLoadout = false; return; }
+    this.pendingLoadout = true;
+  }
+
+  applyLoadoutNow() {
+    const p = this.p, lo = this.profile.loadout;
+    p.slots[0] = lo.primary; p.slots[1] = lo.secondary;
+    p.reload = null; p.swap = null; p.cur = 0; p.last = 1;
+    this.restock();
+    this.vm.setWeapon(p.slots[0], getWeaponSkin(p.slots[0]), this.sleeveColor);
+    this.pendingLoadout = false;
+    this.hud.notify('NEW LOADOUT', `${WEAPONS[lo.primary].name} · ${WEAPONS[lo.secondary].name}`, this.team.light, 2);
   }
 
   // In TDM pick the team spawn farthest from living enemies; in Zombies any team spawn
@@ -129,38 +149,81 @@ export class Game {
     return best;
   }
 
-  curWeapon() { return this.p.slots[this.p.cur]; }
+  // never returns an empty slot (e.g. right after the Golden Deagle runs out)
+  curWeapon() { const p = this.p; return p.slots[p.cur] || p.slots[0]; }
 
   soldiers() { return [this.p, ...this.bots]; }
 
   // ------------------------------------------------------------ bots
   initBots() {
-    const names = SQUAD_NAMES.slice().sort(() => Math.random() - 0.5);
-    let n = 0;
-    const make = (team, slot) => {
-      const enemy = team !== this.teamId;
-      const pool = this.isTdm ? BOT_GUNS : BOT_GUNS.filter((g) => g !== 'm24');
-      const weaponId = pool[(Math.random() * pool.length) | 0];
-      const c = createOperator(team, 'standard');
-      const gun = buildGunModel(weaponId, 'factory');
-      gun.position.copy(gunHoldOffset(WEAPONS[weaponId].cls));
-      c.root.add(gun);
-      const bot = {
-        id: 'b' + nextId++, name: names[n++ % names.length], team, enemy, c, gun, weaponId,
-        pos: V(), vel: V(), h: 0, hp: 100, maxHp: 100, alive: true, deathT: 0, respawnT: 0, spawnProt: 0,
-        kills: 0, deaths: 0, score: 0, fireCd: Math.random(), shots: 0, target: null, targetT: Math.random() * 0.3, react: 0,
-        slot, goal: null, goalT: 0, strafe: 1, strafeT: 0, lastShotT: -99, state: { onGround: true }, crouch: 0,
-      };
-      if (!enemy) bot.tag = this.makeTag(bot.name, TEAMS[team].css, c.root);
-      const sp = this.pickSpawn(team, slot + (enemy ? 0 : 1));
-      bot.pos.set(sp.x, 0, sp.z); bot.h = sp.h;
-      c.root.position.copy(bot.pos); c.root.rotation.y = bot.h;
-      this.scene.add(c.root);
-      this.bots.push(bot);
-    };
+    this.botNames = SQUAD_NAMES.slice().sort(() => Math.random() - 0.5);
+    this.botNameI = 0;
     const allies = this.isTdm ? this.modeDef.teamSize - 1 : this.modeDef.squad - 1;
-    for (let i = 0; i < allies; i++) make(this.teamId, i);
-    if (this.isTdm) for (let i = 0; i < this.modeDef.teamSize; i++) make(this.enemyId, i);
+    for (let i = 0; i < allies; i++) this.spawnBot(this.teamId, i);
+    if (this.isTdm) for (let i = 0; i < this.modeDef.teamSize; i++) this.spawnBot(this.enemyId, i);
+  }
+
+  spawnBot(team, slot, atSpawn) {
+    const enemy = team !== this.teamId;
+    const pool = this.isTdm ? BOT_GUNS : BOT_GUNS.filter((g) => g !== 'm24' && g !== 'svd');
+    const weaponId = pool[(Math.random() * pool.length) | 0];
+    const c = createOperator(team, 'standard');
+    const gun = buildGunModel(weaponId, 'factory');
+    gun.position.copy(gunHoldOffset(WEAPONS[weaponId].cls));
+    c.root.add(gun);
+    const bot = {
+      id: 'b' + nextId++, name: this.botNames[this.botNameI++ % this.botNames.length], team, enemy, c, gun, weaponId,
+      pos: V(), vel: V(), h: 0, hp: 100, maxHp: 100, alive: true, deathT: 0, respawnT: 0, spawnProt: 0,
+      kills: 0, deaths: 0, score: 0, fireCd: Math.random(), shots: 0, target: null, targetT: Math.random() * 0.3, react: 0,
+      slot, goal: null, goalT: 0, strafe: 1, strafeT: 0, lastShotT: -99, state: { onGround: true }, crouch: 0,
+    };
+    if (!enemy) bot.tag = this.makeTag(bot.name, TEAMS[team].css, c.root);
+    const sp = atSpawn ? this.pickSpawn(team) : this.pickSpawn(team, slot + (enemy ? 0 : 1));
+    bot.pos.set(sp.x + (atSpawn ? (Math.random() - 0.5) * 2 : 0), 0, sp.z + (atSpawn ? (Math.random() - 0.5) * 2 : 0)); bot.h = sp.h;
+    c.root.position.copy(bot.pos); c.root.rotation.y = bot.h;
+    this.scene.add(c.root);
+    this.bots.push(bot);
+    return bot;
+  }
+
+  // ---------- debug menu actions ----------
+  debugAddBot(enemy) {
+    if (enemy && !this.isTdm) return;
+    const team = enemy ? this.enemyId : this.teamId;
+    const slot = this.bots.filter((b) => b.team === team).length;
+    this.spawnBot(team, slot, true);
+  }
+
+  debugRemoveBot(enemy) {
+    let i = -1;
+    for (let k = this.bots.length - 1; k >= 0; k--) {
+      const b = this.bots[k];
+      if (enemy === null || (enemy ? b.team !== this.teamId : b.team === this.teamId)) { i = k; break; }
+    }
+    if (i < 0) return;
+    const b = this.bots[i];
+    b.alive = false;
+    this.scene.remove(b.c.root);
+    if (b.tag) { b.tag.material.map.dispose(); b.tag.material.dispose(); }
+    b.c.mixer.stopAllAction();
+    this.bots.splice(i, 1);
+  }
+
+  debugKillAll() {
+    for (const z of this.zombies) if (!z.dead) this.killZombie(z, { name: 'DEV', team: null }, 'knife', false);
+  }
+
+  debugSkipWave() {
+    if (this.isTdm) return;
+    const w = this.wave;
+    if (w.state === 'intermission') { w.timer = 0; return; }
+    w.spawned = w.toSpawn;
+    this.debugKillAll();
+  }
+
+  debugSpawn(type, n) {
+    if (this.isTdm) return;
+    for (let i = 0; i < n; i++) this.spawnZombie(type, false);
   }
 
   // Floating name tag over teammates so you never shoot a friend
@@ -198,7 +261,7 @@ export class Game {
       mm: (e) => { if (this.locked() || this.noLock) { this.look.dx += e.movementX || 0; this.look.dy += e.movementY || 0; } },
       wh: (e) => { if (!this.paused && this.p.alive) this.cycleWeapon(e.deltaY > 0 ? 1 : -1); },
       cm: (e) => e.preventDefault(),
-      plc: () => { if (!this.locked() && !this.ended && !this.noLock) this.pause(true); },
+      plc: () => { if (!this.locked() && !this.ended && !this.noLock && !this.debugOpen) this.pause(true); },
       ple: () => { this.noLock = true; },
       blur: () => { this.keys.clear(); this.mouse.fire = false; this.mouse.ads = false; },
     };
@@ -223,9 +286,11 @@ export class Game {
   onKey(e, down) {
     if (this.ended) return;
     const c = e.code;
+    if (this.debugOpen || c === 'Backquote') return;
     if (c === 'Tab') { e.preventDefault(); this.showBoard = down; return; }
     if (down && c === 'Escape' && this.noLock) { this.pause(!this.paused); return; }
     if (down && c === 'KeyP') { this.pause(!this.paused); if (!this.paused) this.requestLock(); return; }
+    if (down && c === 'KeyL' && !this.paused) { window.__openLoadout && window.__openLoadout(); return; }
     if (down) this.keys.add(c); else this.keys.delete(c);
     if (!down || this.paused || !this.p.alive) return;
     if (['Space', 'ArrowUp', 'ArrowDown'].includes(c)) e.preventDefault();
@@ -242,6 +307,7 @@ export class Game {
   onMouse(e, down) {
     if (this.ended) return;
     if (down && this.paused) return;
+    if (down && this.debugOpen) return;
     if (down && !this.locked() && !this.noLock) { this.requestLock(); return; }
     if (e.button === 0) { this.mouse.fire = down; if (!down) this.mouse.consumed = false; }
     if (e.button === 2) this.mouse.ads = down;
@@ -251,6 +317,7 @@ export class Game {
     if (this.ended) return;
     // TDM keeps running while paused (like a real online match); Zombies freezes
     this.paused = v;
+    if (!v) { document.getElementById('pauseMain').style.display = ''; document.getElementById('loadPick').style.display = 'none'; }
     document.getElementById('pauseSub').textContent = this.isTdm ? 'The match keeps going while you are paused.' : 'Your squad holds position while you are away.';
     document.getElementById('pause').classList.toggle('on', v);
     this.keys.clear(); this.mouse.fire = false; this.mouse.ads = false;
@@ -478,7 +545,7 @@ export class Game {
       if (a.reserve > 0) this.startReload();
       return;
     }
-    a.mag--;
+    if (!DEBUG.ammo) a.mag--;
     p.fireCd = Math.max(-0.03, p.fireCd) + 60 / w.rpm;
     p.spawnProt = 0;
     p.lastShotT = this.time;
@@ -519,7 +586,14 @@ export class Game {
     const p = this.p;
     if (p.slots[2] !== 'gdeagle') return;
     p.slots[2] = null;
-    if (p.cur === 2) { p.swap = null; this.switchTo(0); }
+    if (p.last === 2) p.last = 1;
+    if (p.cur === 2) {
+      // switch straight back to the primary and play the "raise" half of the swap animation
+      p.cur = 0; p.reload = null;
+      const id = p.slots[0];
+      this.vm.setWeapon(id, getWeaponSkin(id), this.sleeveColor);
+      p.swap = { t: 0.21, dur: 0.42, to: 0, changed: true };
+    }
   }
 
   hitscan(origin, dir, w, muzzle, hits, drawTracer, targets) {
@@ -574,6 +648,7 @@ export class Game {
       return true;
     }
     if (!t.alive || t.spawnProt > 0) return false;
+    if (t.isPlayer && DEBUG.god) return false;
     t.hp -= dmg;
     if (t.isPlayer) {
       t.lastHurt = this.time;
@@ -646,11 +721,11 @@ export class Game {
   }
 
   // ------------------------------------------------------------ zombies
-  spawnZombie() {
-    const n = this.wave.n, r = Math.random();
+  spawnZombie(forceType, counted = true) {
+    const n = Math.max(1, this.wave.n), r = Math.random();
     const bruteP = n >= 5 ? Math.min(0.15, 0.03 * (n - 4)) : 0;
     const runP = n >= 3 ? Math.min(0.4, 0.08 * (n - 2)) : 0;
-    const type = r < bruteP ? 'brute' : r < bruteP + runP ? 'runner' : 'walker';
+    const type = forceType || (r < bruteP ? 'brute' : r < bruteP + runP ? 'runner' : 'walker');
     const spots = MAPS[this.mapId].zombieSpawns;
     const humans = this.humans();
     let sp = null;
@@ -680,7 +755,7 @@ export class Game {
     z.c.root.position.copy(z.pos); z.c.root.rotation.y = z.h; z.c.root.visible = true;
     this.scene.add(z.c.root);
     this.zombies.push(z);
-    this.wave.spawned++;
+    if (counted) this.wave.spawned++;
   }
 
   humans() {
@@ -756,6 +831,7 @@ export class Game {
     const p = this.p;
     p.streak = 0; p.maxHp = PLAYER.baseHp; p.reload = null; p.swap = null; p.melee = -1;
     if (p.slots[2] === 'gdeagle') p.slots[2] = null;
+    if (!p.slots[p.cur]) p.cur = 0;
     this.mouse.fire = false;
     this.reward(addStat('deaths'));
     if (this.isTdm) return;
@@ -803,7 +879,7 @@ export class Game {
         b.targetT = 0.3;
         const prev = b.target;
         b.target = this.botAcquire(b);
-        if (b.target && b.target !== prev) b.react = this.isTdm ? 0.35 + Math.random() * 0.45 : 0.1;
+        if (b.target && b.target !== prev) b.react = (this.isTdm ? 0.35 + Math.random() * 0.45 : 0.1) / (b.team === this.teamId ? DEBUG.allyAim : DEBUG.enemyAim);
       }
       let mvx = 0, mvz = 0, speed = 4.4;
       if (this.isTdm) {
@@ -860,8 +936,8 @@ export class Game {
       b.c.mixer.update(dt);
       if (Math.hypot(camPos.x - b.pos.x, camPos.z - b.pos.z) < 35) {
         b.c.root.updateMatrixWorld(true);
-        const rT = b.gun.localToWorld(_v1.set(0, -0.06, 0.03)).clone();
-        const lT = b.gun.localToWorld(_v3.copy(b.gun.userData.left)).clone();
+        const rT = b.gun.localToWorld(_v1.set(0.01, -0.09, 0.09)).clone();
+        const lT = b.gun.localToWorld(_v3.copy(b.gun.userData.leftWrist || b.gun.userData.left)).clone();
         poseOperatorArms(b.c, rT, lT);
       }
     }
@@ -884,7 +960,8 @@ export class Game {
       if (w.cls === 'Sniper') chance += 0.25;
       if (w.cls === 'Shotgun' && d > 15) chance -= 0.15;
     }
-    const hit = Math.random() < chance;
+    chance *= b.team === this.teamId ? DEBUG.allyAim : DEBUG.enemyAim;
+    const hit = Math.random() < Math.min(0.97, chance);
     const head = hit && Math.random() < (isZ ? 0.18 : 0.13);
     b.gun.updateMatrixWorld(true);
     const muzzle = b.gun.localToWorld(b.gun.userData.muzzle.clone());
@@ -908,6 +985,7 @@ export class Game {
     if (n > 1) {
       this.hud.notify(`WAVE ${n - 1} CLEARED`, 'Ammo refilled · squad reinforced', '#4dff88');
       SFX.sfxWave(false);
+      if (this.pendingLoadout && this.p.alive) this.applyLoadoutNow();
       this.restock();
       for (const b of this.bots) if (!b.alive && this.tickets > 0) { b.respawnT = 0; b.deathT = 2; }
       this.p.score += 250 * (n - 1);
@@ -968,8 +1046,10 @@ export class Game {
     if (this.hintT > 0) { this.hintT -= dt; if (this.hintT <= 0) document.getElementById('hint').classList.remove('on'); }
     if (this.paused) { this.look.dx = this.look.dy = 0; this.keys.clear(); this.mouse.fire = false; }
     this.updatePlayer(dt);
-    this.updateBots(dt);
-    if (!this.isTdm) { this.updateZombies(dt); this.updateWaves(dt); }
+    if (!DEBUG.freezeAI) {
+      this.updateBots(dt);
+      if (!this.isTdm) { this.updateZombies(dt); this.updateWaves(dt); }
+    }
     this.updateEffects(dt);
     this.updateHud(dt);
   }
@@ -996,7 +1076,7 @@ export class Game {
       const left = Math.max(0, 4 - p.deathT);
       const kb = p.killedBy;
       const title = this.isTdm && kb && kb.name ? `KILLED BY ${kb.name.toUpperCase()}` : 'YOU WERE TAKEN DOWN';
-      this.hud.center(title, left > 0 ? `Respawning in ${Math.ceil(left)}` : '');
+      this.hud.center(title, left > 0 ? `Respawning in ${Math.ceil(left)} · press L to change loadout` : '');
       this.vm.holder.visible = false;
       if (p.deathT >= 4) this.respawnPlayer(false);
       return;

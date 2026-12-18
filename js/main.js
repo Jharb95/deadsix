@@ -11,7 +11,8 @@ import { initAudio } from './audio.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { TEX } from './textures.js';
 import { MAPS } from './maps.js';
-import { TEAMS } from './config.js';
+import { TEAMS, WEAPONS, PRIMARIES, SECONDARIES } from './config.js';
+import { DebugMenu, isDevCombo, toggleDev, isDev } from './debug.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -59,7 +60,7 @@ function boot(hotData) {
     $('loadText').textContent = 'Could not load game files. Check that the assets folder sits next to index.html.';
   });
 
-  let hud, menu, preview, game = null;
+  let hud, menu, preview, game = null, debugMenu = null;
   let last = performance.now();
 
   function start() {
@@ -68,6 +69,7 @@ function boot(hotData) {
     TEX.env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
     hud = new Hud();
+    debugMenu = new DebugMenu(() => game);
     preview = new MenuPreview();
     window.__menuPreview = preview;
     menu = new Menu(preview, { deploy, quality: (q) => { if (q !== quality) setQuality(q); } });
@@ -89,6 +91,8 @@ function boot(hotData) {
 
   function leaveGame() {
     if (!game) return;
+    if (debugMenu.open) debugMenu.toggle(false);
+    openLoadPick(false);
     game.quit(); game.dispose(); game = null; window.__game = null;
     $('endScreen').classList.remove('on');
     menu.open();
@@ -111,8 +115,47 @@ function boot(hotData) {
     $('endScreen').classList.add('on');
   }
 
+  // secret dev-mode keybind: Ctrl + Alt + Shift + D
+  let toastT = 0;
+  const toast = (msg) => { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 1800); };
+  addEventListener('keydown', (e) => {
+    if (isDevCombo(e)) {
+      e.preventDefault();
+      const on = toggleDev();
+      toast(on ? 'Dev mode on · press ` in a match for the debug menu' : 'Dev mode off');
+      if (!on && debugMenu && debugMenu.open) debugMenu.toggle(false);
+      if (menu && menu.visible) menu.show(menu.tab);
+    } else if (e.code === 'Backquote' && game && isDev() && !game.ended) {
+      e.preventDefault();
+      debugMenu.toggle();
+    }
+  });
+
   $('btnResume').addEventListener('click', () => { if (game) { game.pause(false); game.requestLock(); } });
-  $('btnQuit').addEventListener('click', leaveGame);
+
+  // ---- change loadout mid-match (pause menu, or press L any time)
+  const renderLoadPick = () => {
+    const lo = getProfile().loadout;
+    const list = (ids, slot) => `<div class="lpGrid">${ids.map((id) => `<button class="${lo[slot] === id ? 'on' : ''}" data-lp="${id}" data-slot="${slot}">${esc(WEAPONS[id].name)}<em>${WEAPONS[id].cls}</em></button>`).join('')}</div>`;
+    $('loadPickBody').innerHTML = `<h4>Primary</h4>${list(PRIMARIES, 'primary')}<h4>Secondary</h4>${list(SECONDARIES, 'secondary')}`;
+    $('loadPickSub').textContent = game && !game.isTdm ? 'Takes effect when you respawn or when the next wave starts.' : 'Takes effect when you respawn.';
+  };
+  const openLoadPick = (v) => {
+    $('pauseMain').style.display = v ? 'none' : '';
+    $('loadPick').style.display = v ? '' : 'none';
+    if (v) renderLoadPick();
+  };
+  window.__openLoadout = () => { if (!game || game.ended) return; game.pause(true); openLoadPick(true); };
+  $('btnLoadout').addEventListener('click', () => openLoadPick(true));
+  $('btnLoadDone').addEventListener('click', () => openLoadPick(false));
+  $('loadPickBody').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-lp]'); if (!b || !game) return;
+    getProfile().loadout[b.dataset.slot] = b.dataset.lp;
+    saveProfile();
+    game.loadoutChanged();
+    renderLoadPick();
+  });
+  $('btnQuit').addEventListener('click', () => { openLoadPick(false); leaveGame(); });
   $('btnAgain').addEventListener('click', () => { const g = game; if (!g) return; const m = g.mapId, tm = g.teamId, md = g.mode; leaveGame(); deploy(m, tm, md); });
   $('btnMenu').addEventListener('click', leaveGame);
 
@@ -125,7 +168,11 @@ function boot(hotData) {
   function loop(now) {
     requestAnimationFrame(loop);
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    if (game) { game.update(dt); game.render(); }
+    // a single bad frame should never freeze the whole game
+    if (game) {
+      try { game.update(dt); } catch (e) { if (!loop.errT || now - loop.errT > 2000) { console.error(e); loop.errT = now; } }
+      game.render();
+    }
     else { preview.update(dt); preview.render(renderer); }
   }
 }

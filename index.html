@@ -44,6 +44,18 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
 .topbar{position:absolute;z-index:2;pointer-events:none!important;left:0;right:0;top:0;display:flex;align-items:center;justify-content:space-between;padding:14px 22px;background:linear-gradient(#000a,transparent)}
 .topbar .logo{font-size:48px;text-align:left}
 .who{display:flex;gap:10px;align-items:center;font-size:18px}
+#devBadge{background:#ffd34d;color:#111;padding:2px 8px;border-radius:4px;font:600 18px Teko,sans-serif}
+#toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:rgba(10,14,19,.92);border:1px solid var(--line);padding:8px 16px;border-radius:6px;z-index:60;opacity:0;transition:opacity .3s;pointer-events:none}
+#toast.on{opacity:1}
+#debug{position:fixed;right:16px;top:16px;bottom:16px;width:min(340px,92vw);overflow-y:auto;background:rgba(10,14,19,.94);border:1px solid #ffd34d66;border-radius:8px;padding:12px 14px;z-index:30;display:none;font-size:14px}
+#debug.on{display:block}
+.dbHead{display:flex;justify-content:space-between;align-items:baseline}.dbHead b{font:600 26px Teko,sans-serif;color:#ffd34d}.dbHead span{color:var(--mute);font-size:12px}
+#debug h4{margin:12px 0 6px;color:var(--mute);font-size:13px;font-weight:600}
+.dbGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#debug button{padding:7px 8px;border-radius:5px;border:1px solid var(--line);background:rgba(255,255,255,.06);font-size:13px;text-align:left}
+#debug button:hover{background:rgba(255,255,255,.12)}
+#debug .tog{display:flex;justify-content:space-between}#debug .tog b{color:var(--mute)}#debug .tog.on{border-color:#4dff88}#debug .tog.on b{color:#4dff88}
+.dbPills{display:flex;gap:6px}.dbPills button{flex:1;text-align:center!important}#debug .dbPills button.on{background:#ffd34d;color:#111;border-color:#ffd34d}
 #menuTeam{background:var(--team);color:#fff;padding:2px 12px;border-radius:4px;font-family:Teko;font-size:22px}
 #menuNav{position:absolute;left:22px;top:110px;display:flex;flex-direction:column;gap:6px}
 #menuNav button{background:none;border:0;text-align:left;font:600 34px/1 Teko,sans-serif;color:rgba(255,255,255,.55);padding:4px 0 4px 14px;border-left:4px solid transparent;transition:color .15s}
@@ -114,7 +126,7 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
 @media(max-width:900px){#menuNav{top:70px;left:0;right:0;flex-direction:row;overflow-x:auto;padding:0 14px}#menuNav button{font-size:26px;border-left:0;border-bottom:3px solid transparent;padding:4px 8px}#menuNav button.on{border-bottom-color:var(--team)}#menuPanel{top:45%;padding-top:18px;border-left:0;border-top:1px solid var(--line)}.topbar .logo{font-size:36px}}
 </style>
 <div id="menu">
-  <div class="topbar"><div class="logo">DEAD <span>SIX</span></div><div class="who"><span id="menuName">Player</span><span id="menuTeam">IDF</span></div></div>
+  <div class="topbar"><div class="logo">DEAD <span>SIX</span></div><div class="who"><span id="devBadge" style="display:none">DEV</span><span id="menuName">Player</span><span id="menuTeam">IDF</span></div></div>
   <nav id="menuNav"><button data-tab="play">Play</button><button data-tab="loadout">Loadout</button><button data-tab="armory">Armory</button><button data-tab="challenges">Challenges</button><button data-tab="settings">Settings</button><button data-tab="credits">Credits</button></nav>
   <div id="menuPanel"></div>
 </div>
@@ -232,9 +244,19 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
 .endSub{color:var(--mute);margin:0 0 14px}
 .endStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:8px}
 .endStats div{background:rgba(255,255,255,.05);border-radius:8px;padding:8px}.endStats b{display:block;font:600 34px/1 Teko,sans-serif}.endStats span{color:var(--mute);font-size:13px}
-.card h3{font-size:24px;margin-top:16px;color:#4de8ff}.card ul{list-style:none;padding:0;margin:6px 0 0}
+.card h3{font-size:24px;margin-top:16px;color:#4de8ff}
+#loadPick .card,#pause .card{max-height:92vh;overflow-y:auto}
+#loadPickBody h4{text-align:left;color:var(--mute);margin:12px 0 6px;font-size:14px}
+.lpGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
+.lpGrid button{padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:rgba(255,255,255,.05);text-align:left;font-size:15px}
+.lpGrid button em{display:block;font-style:normal;color:var(--gold);font-size:12px}
+.lpGrid button.on{border-color:var(--team);background:color-mix(in srgb,var(--team) 25%,#0000)}.card ul{list-style:none;padding:0;margin:6px 0 0}
 </style>
-<div id="pause" class="overlay"><div class="card"><h2>Paused</h2><p class="endSub" id="pauseSub">Your squad holds position while you're away.</p><div class="btns"><button id="btnResume" class="primary">Resume</button><button id="btnQuit">Quit to menu</button></div></div></div>
+<div id="toast"></div>
+<div id="pause" class="overlay"><div class="card">
+  <div id="pauseMain"><h2>Paused</h2><p class="endSub" id="pauseSub">Your squad holds position while you're away.</p><div class="btns"><button id="btnResume" class="primary">Resume</button><button id="btnLoadout">Change loadout</button><button id="btnQuit">Quit to menu</button></div></div>
+  <div id="loadPick" style="display:none"><h2>Loadout</h2><p class="endSub" id="loadPickSub">Takes effect when you respawn.</p><div id="loadPickBody"></div><div class="btns"><button id="btnLoadDone" class="primary">Done</button></div></div>
+</div></div>
 <div id="endScreen" class="overlay"><div class="card"><h2 id="endTitle">Overrun</h2><div id="endBody"></div><div class="btns"><button id="btnAgain" class="primary">Play again</button><button id="btnMenu">Main menu</button></div></div></div>
 
 </div>

@@ -186,6 +186,7 @@ export class ViewModel {
     this.flash.position.copy(gun.userData.muzzle).add(new THREE.Vector3(0, 0, -0.06));
     this.gun = gun;
     this.sightY = gun.userData.sightY ?? this.def.sightY ?? 0.06;
+    this.compact = !!gun.userData.compact;
   }
 
   muzzleFlash() { this.flashT = 0.05; this.flash.material.rotation = Math.random() * 6; this.flash.scale.setScalar(0.16 + Math.random() * 0.12); }
@@ -194,8 +195,8 @@ export class ViewModel {
   update(dt, p) {
     const def = this.def || {};
     const pistol = def.cls === 'Pistol' || def.oneShot;
-    const hip = pistol ? { x: 0.17, y: -0.17, z: -0.5 } : { x: 0.19, y: -0.2, z: -0.58 };
-    const ads = { x: 0, y: -(this.sightY || 0.06), z: pistol ? -0.55 : -0.46 };
+    const hip = pistol ? { x: 0.17, y: -0.17, z: -0.5 } : this.compact ? { x: 0.16, y: -0.165, z: -0.46 } : { x: 0.19, y: -0.2, z: -0.58 };
+    const ads = { x: 0, y: -(this.sightY || 0.06), z: pistol ? -0.55 : this.compact ? -0.4 : -0.46 };
     const a = p.ads;
     let tx = hip.x + (ads.x - hip.x) * a, ty = hip.y + (ads.y - hip.y) * a, tz = hip.z + (ads.z - hip.z) * a;
     let rx = 0, ry = 0, rz = 0;

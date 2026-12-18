@@ -53,11 +53,17 @@ function makeTemplate(scene) {
   box.translate(offset);
   const mz = muzzle ? muzzle.clone().add(offset) : new THREE.Vector3(0, GRIP.y + 0.08, box.min.z);
   const top = scope ? scope.clone().add(offset) : new THREE.Vector3(0, box.max.y, (box.min.z + box.max.z) / 2);
-  const pistol = box.max.z - box.min.z < 0.3;
+  const len = box.max.z - box.min.z;
+  const pistol = len < 0.3, compact = !pistol && len < 0.62; // compact = SMGs like the Uzi and MP5
+  // left = where the support palm sits (first person); leftWrist = where the wrist bone goes (third person),
+  // a bit behind the palm because the character's fingers stick forward past the wrist
   const left = pistol
     ? new THREE.Vector3(-0.012, GRIP.y - 0.01, GRIP.z + 0.01)
-    : new THREE.Vector3(0, top.y - 0.07, top.z + (mz.z - top.z) * 0.55);
-  return { meshes, muzzle: mz, left, sightY: top.y + (pistol ? 0.012 : 0.032), top, box, pistol };
+    : compact
+      ? new THREE.Vector3(0, top.y - 0.065, GRIP.z + (mz.z - GRIP.z) * 0.5)
+      : new THREE.Vector3(0, top.y - 0.07, top.z + (mz.z - top.z) * 0.55);
+  const leftWrist = pistol ? left.clone().add(new THREE.Vector3(-0.03, -0.03, 0.06)) : left.clone().add(new THREE.Vector3(-0.015, -0.035, compact ? 0.1 : 0.08));
+  return { meshes, muzzle: mz, left, leftWrist, sightY: top.y + (pistol ? 0.012 : 0.032), top, box, pistol, compact };
 }
 
 export function hasGunModel(name) { return !!templates[name]; }
@@ -118,6 +124,8 @@ export function buildRealGun(name, skinId, skinMat, scale = 1) {
   const fix = (v) => v.clone().sub(GRIP).multiplyScalar(scale).add(GRIP);
   outer.userData.muzzle = fix(t.muzzle);
   outer.userData.left = fix(t.left);
+  outer.userData.leftWrist = fix(t.leftWrist);
+  outer.userData.compact = t.compact;
   outer.userData.sightY = fix(new THREE.Vector3(0, t.sightY, 0)).y;
   outer.userData.top = fix(t.top);
   return outer;

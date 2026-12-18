@@ -7,6 +7,7 @@ import { buildGunModel } from './weapons.js';
 import { skinSwatch, TEX } from './textures.js';
 import { getProfile, saveProfile, isUnlocked, getWeaponSkin, challengeProgress, rewardInfo, unlockAll, resetProgress } from './save.js';
 import { setVolume, setVoice, initAudio, sfxClick } from './audio.js';
+import { isDev } from './debug.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -83,8 +84,8 @@ export class MenuPreview {
     playAction(this.op, 'idle', 0);
     this.op.mixer.update(dt);
     this.op.root.updateMatrixWorld(true);
-    const r = this.gun.localToWorld(new THREE.Vector3(0, -0.06, 0.03));
-    const l = this.gun.localToWorld(this.gun.userData.left.clone());
+    const r = this.gun.localToWorld(new THREE.Vector3(0.01, -0.09, 0.09));
+    const l = this.gun.localToWorld((this.gun.userData.leftWrist || this.gun.userData.left).clone());
     poseOperatorArms(this.op, r, l);
     const zoom = this.mode === 'gun';
     if (this.showcase) { this.showcase.rotation.y += dt * 0.6; this.showcase.position.y = 1.45 + Math.sin(performance.now() / 900) * 0.03; }
@@ -142,6 +143,7 @@ export class Menu {
     document.documentElement.style.setProperty('--team', TEAMS[p.team].css);
     $('menuTeam').textContent = TEAMS[p.team].name;
     $('menuName').textContent = p.name;
+    $('devBadge').style.display = isDev() ? '' : 'none';
   }
 
   show(tab) {
@@ -221,8 +223,9 @@ export class Menu {
     <label class="check"><input id="setVoice" type="checkbox" ${s.voice ? 'checked' : ''}> Killstreak announcer voice</label>
     <h3>Controls</h3>
     <div class="keys">${[['WASD', 'Move'], ['Mouse', 'Aim'], ['Left click', 'Shoot'], ['Right click', 'Aim down sights'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['C / Ctrl', 'Crouch'], ['R', 'Reload'], ['1 / 2 / Q / wheel', 'Switch weapon'], ['V or F', 'Knife'], ['3 / 4 / 5', 'Killstreaks'], ['Tab', 'Scoreboard'], ['Esc or P', 'Pause']].map(([k, v]) => `<div><kbd>${k}</kbd><span>${v}</span></div>`).join('')}</div>
-    <h3>Developer</h3>
-    <div class="row"><button class="ghost" data-act="unlockall">Unlock all skins</button><button class="ghost danger" data-act="reset">Reset progress</button></div>
+    ${isDev() ? `<h3>Developer</h3>
+    <p class="sub">Dev mode is on. Press \` in a match for the debug menu.</p>
+    <div class="row"><button class="ghost" data-act="unlockall">Unlock all skins</button><button class="ghost danger" data-act="reset">Reset progress</button></div>` : ''}
     <p class="sub" id="setMsg"></p>`;
   }
 

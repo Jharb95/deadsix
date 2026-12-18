@@ -206,6 +206,7 @@ export function gunHoldOffset(cls) {
   if (cls === 'Pistol' || cls === 'Streak') return new THREE.Vector3(0.04, 1.3, -0.5);
   if (cls === 'Sniper') return new THREE.Vector3(0.14, 1.42, -0.42);
   if (cls === 'LMG') return new THREE.Vector3(0.15, 1.32, -0.42);
+  if (cls === 'SMG') return new THREE.Vector3(0.14, 1.34, -0.4);
   return new THREE.Vector3(0.15, 1.38, -0.42);
 }
 
