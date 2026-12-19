@@ -230,3 +230,24 @@ export function decalTexture() {
   TEX.decal.wrapS = TEX.decal.wrapT = THREE.ClampToEdgeWrapping;
   return TEX.decal;
 }
+
+// Blood splat decals: a few random splatter shapes in one 4x1 strip (pick one by UV offset)
+export function bloodTexture() {
+  if (TEX.blood) return TEX.blood;
+  TEX.blood = canvasTex(512, 128, (g) => {
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let k = 0; k < 4; k++) {
+      const cx = k * 128 + 64, cy = 64;
+      const blob = (x, y, r, a) => { const grd = g.createRadialGradient(x, y, 0, x, y, r); grd.addColorStop(0, `rgba(105,6,8,${a})`); grd.addColorStop(0.65, `rgba(80,4,6,${a * 0.9})`); grd.addColorStop(1, 'rgba(60,2,4,0)'); g.fillStyle = grd; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+      blob(cx, cy, 26 + rnd() * 10, 0.95);
+      for (let i = 0; i < 10; i++) blob(cx + (rnd() - 0.5) * 50, cy + (rnd() - 0.5) * 50, 6 + rnd() * 12, 0.9);
+      // droplets and streaks flung out
+      for (let i = 0; i < 22; i++) {
+        const a = rnd() * 6.28, d = 26 + rnd() * 34, r = 1.5 + rnd() * 4;
+        blob(cx + Math.cos(a) * d, cy + Math.sin(a) * d, r, 0.85);
+      }
+    }
+  });
+  TEX.blood.wrapS = TEX.blood.wrapT = THREE.ClampToEdgeWrapping;
+  return TEX.blood;
+}

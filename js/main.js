@@ -14,15 +14,21 @@ import { TEX } from './textures.js';
 import { MAPS } from './maps.js';
 import { TEAMS, WEAPONS, PRIMARIES, SECONDARIES, SCAVENGED, MELEE } from './config.js';
 import { DebugMenu, isDevCombo, toggleDev, isDev } from './debug.js';
+import { currentUser, createAccount, login, logout, profileKey, hasLegacyProgress, listAccounts, snapshot, restore } from './accounts.js';
+import { leaderboard } from './net.js';
 import { levelInfo, rankName, MAX_LEVEL } from './progression.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function boot(hotData) {
-  loadProfile(hotData && hotData.profile);
-  // keep progress across page reloads inside Claude even if localStorage is blocked
-  window.claude?.hot?.snapshot?.(() => ({ profile: getProfile() }));
+  // keep accounts + progress across page reloads inside Claude even if localStorage is blocked
+  if (hotData && hotData.accounts) restore(hotData.accounts);
+  else if (hotData && hotData.profile) { try { if (!localStorage.getItem('deadsix.profile.v1')) localStorage.setItem('deadsix.profile.v1', JSON.stringify(hotData.profile)); } catch (e) { /* no storage */ } }
+  const user = currentUser();
+  loadProfile(null, user ? profileKey(user) : null);
+  if (user) getProfile().name = user;
+  window.claude?.hot?.snapshot?.(() => ({ accounts: snapshot() }));
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -79,9 +85,59 @@ function boot(hotData) {
     menu = new Menu(preview, { deploy, quality: (q) => { if (q !== quality) setQuality(q); } });
     preview.resize(innerWidth, innerHeight);
     $('loading').classList.add('done');
-    menu.open();
+    if (currentUser()) menu.open(); else showAccount();
     requestAnimationFrame(loop);
   }
+
+  // ---------- accounts (you have to be signed in to play)
+  let accMode = 'create';
+  function showAccount(mode) {
+    accMode = mode || (listAccounts().length ? 'login' : 'create');
+    const create = accMode === 'create';
+    for (const b of document.querySelectorAll('[data-acc]')) b.classList.toggle('on', b.dataset.acc === accMode);
+    $('accConfirmRow').style.display = create ? '' : 'none';
+    $('accLegacyRow').style.display = create && hasLegacyProgress() ? '' : 'none';
+    $('accPass').autocomplete = create ? 'new-password' : 'current-password';
+    $('accGo').textContent = create ? 'Create account' : 'Log in';
+    $('accErr').textContent = '';
+    const saved = listAccounts();
+    $('accSaved').innerHTML = !create && saved.length ? `On this device: ${saved.map((n) => `<button type="button" data-accname="${esc(n)}">${esc(n)}</button>`).join('')}` : '';
+    $('accountOv').classList.add('on');
+    setTimeout(() => $('accUser').focus(), 50);
+  }
+  function signedIn(user) {
+    loadProfile(null, profileKey(user));
+    const p = getProfile();
+    p.name = user;
+    saveProfile(true);
+    $('accountOv').classList.remove('on');
+    $('accPass').value = ''; $('accPass2').value = '';
+    if (p.settings.quality !== quality) setQuality(p.settings.quality);
+    menu.applySettings();
+    menu.tab = 'play';
+    menu.open();
+  }
+  document.querySelector('.accTabs').addEventListener('click', (e) => { const b = e.target.closest('[data-acc]'); if (b) showAccount(b.dataset.acc); });
+  $('accSaved').addEventListener('click', (e) => { const b = e.target.closest('[data-accname]'); if (b) { $('accUser').value = b.dataset.accname; $('accPass').focus(); } });
+  $('accForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const u = $('accUser').value.trim(), pw = $('accPass').value;
+    $('accErr').textContent = '';
+    if (accMode === 'create' && pw !== $('accPass2').value) { $('accErr').textContent = 'Passwords don\'t match'; return; }
+    $('accGo').disabled = true;
+    const r = accMode === 'create' ? await createAccount(u, pw, $('accLegacy').checked) : await login(u, pw);
+    $('accGo').disabled = false;
+    if (!r.ok) { $('accErr').textContent = r.error; return; }
+    signedIn(r.user);
+  });
+  window.__logout = () => {
+    if (game) leaveGame();
+    saveProfile(true);
+    logout();
+    loadProfile(null, null);
+    menu.close();
+    showAccount('login');
+  };
 
   async function deploy(mapId, team, mode) {
     initAudio();
@@ -122,6 +178,7 @@ function boot(hotData) {
   }
 
   function showEnd(r) {
+    leaderboard.submit(r);
     const t = TEAMS[r.team];
     let stats;
     if (r.mode === 'tdm') {

@@ -129,7 +129,7 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
 </style>
 <div id="menu">
   <div class="topbar"><div class="logo">DEAD <span>SIX</span></div><div class="who"><span id="devBadge" style="display:none">DEV</span><span id="menuBucks" title="T-Bucks"></span><span id="menuLevel"></span><span id="menuName">Player</span><span id="menuTeam">IDF</span></div></div>
-  <nav id="menuNav"><button data-tab="play">Play</button><button data-tab="loadout">Loadout</button><button data-tab="armory">Armory</button><button data-tab="challenges">Career</button><button data-tab="store">Store</button><button data-tab="settings">Settings</button><button data-tab="credits">Credits</button></nav>
+  <nav id="menuNav"><button data-tab="play">Play</button><button data-tab="loadout">Loadout</button><button data-tab="armory">Armory</button><button data-tab="challenges">Career</button><button data-tab="store">Store</button><button data-tab="leaderboard">Leaderboard</button><button data-tab="settings">Settings</button><button data-tab="credits">Credits</button></nav>
   <div id="menuPanel"></div>
 </div>
 
@@ -344,8 +344,54 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
 .tbCard.win{background:rgba(255,211,77,.12);border:1px solid rgba(255,211,77,.4)}
 .tbCard .tbCoin{width:34px;height:34px;font-size:20px;flex:none}
 .tbCard b{display:block;font:600 24px Teko,sans-serif;line-height:1;color:#ffd34d}.tbCard:not(.win) b{color:#bbb}.tbCard small{opacity:.8}
+/* ---- Accounts */
+#accountOv{position:fixed;inset:0;z-index:45;display:none;place-items:center;background:radial-gradient(circle at 50% 35%,#1b2632,#07090c 72%)}
+#accountOv.on{display:grid}
+.accCard{width:min(400px,92vw);background:rgba(12,16,22,.92);border:1px solid var(--line);border-radius:10px;padding:26px 26px 18px;box-shadow:0 20px 60px #000a}
+.accCard .logo{text-align:center;margin-bottom:14px;font-size:44px;line-height:1}
+.accTabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:14px}
+.accTabs button{font:600 20px Teko,sans-serif;letter-spacing:.04em;padding:6px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--mute);border-radius:5px;cursor:pointer}
+.accTabs button.on{background:var(--team,#2f7fe0);color:#fff;border-color:transparent}
+#accForm label{display:block;font-size:13px;color:var(--mute);margin-bottom:10px;text-transform:uppercase;letter-spacing:.08em}
+#accForm input[type=text],#accForm input[type=password],#accForm input:not([type]){display:block;width:100%;margin-top:4px;padding:9px 10px;border-radius:5px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:#fff;font:600 17px Rajdhani,sans-serif;box-sizing:border-box}
+#accForm label.check{text-transform:none;letter-spacing:0;font-size:14px;display:flex;gap:8px;align-items:center}
+#accErr{color:#ff6b5a;min-height:18px;margin:2px 0 8px;font-weight:600}
+#accGo{width:100%;padding:10px;font:600 22px Teko,sans-serif;letter-spacing:.05em;border:0;border-radius:5px;background:var(--team,#2f7fe0);color:#fff;cursor:pointer}
+#accGo:disabled{opacity:.6}
+#accSaved{font-size:13px;color:var(--mute);margin-bottom:10px}
+#accSaved button{margin:4px 4px 0 0;padding:3px 9px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:#fff;cursor:pointer;font:600 14px Rajdhani,sans-serif}
+.accNote{font-size:12px;color:var(--mute);margin:12px 0 0;line-height:1.4;text-align:center}
+/* ---- Leaderboard */
+.lbStatus{display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:7px;padding:10px 12px;margin:6px 0 14px;font-size:14px}
+.lbStatus i{width:10px;height:10px;border-radius:50%;background:#ffb020;box-shadow:0 0 8px #ffb020;flex:none}
+.lbStatus.live i{background:#4dff88;box-shadow:0 0 8px #4dff88}
+.lbTable{width:100%;border-collapse:collapse;font-size:15px}
+.lbTable th{text-align:left;font-weight:600;color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.08em;padding:6px 8px;border-bottom:1px solid var(--line)}
+.lbTable td{padding:8px;border-bottom:1px solid rgba(255,255,255,.05)}
+.lbTable td.n{text-align:right;font-variant-numeric:tabular-nums}.lbTable th.n{text-align:right}
+.lbTable tr.me td{background:rgba(255,211,77,.08)}
+.lbTable .rk{font:600 22px Teko,sans-serif;width:44px;color:var(--mute)}
+.lbTable tr:nth-child(1) .rk{color:#ffd34d}.lbTable tr:nth-child(2) .rk{color:#cfd6de}.lbTable tr:nth-child(3) .rk{color:#d08a4a}
+.lbTable .pn{display:flex;align-items:center;gap:8px;font-weight:700}
+.lbTable .lvl{font:600 18px Teko,sans-serif;background:rgba(255,255,255,.12);padding:0 7px;border-radius:4px}
 </style>
 <div id="lootOv"></div>
+<div id="accountOv">
+  <div class="accCard">
+    <div class="logo">DEAD <span>SIX</span></div>
+    <div class="accTabs"><button type="button" data-acc="create" class="on">Create account</button><button type="button" data-acc="login">Log in</button></div>
+    <form id="accForm" autocomplete="on">
+      <div id="accSaved"></div>
+      <label>Username<input id="accUser" name="username" type="text" autocomplete="username" maxlength="16" spellcheck="false"></label>
+      <label>Password<input id="accPass" name="password" type="password" autocomplete="new-password" maxlength="64"></label>
+      <label id="accConfirmRow">Confirm password<input id="accPass2" type="password" autocomplete="new-password" maxlength="64"></label>
+      <label class="check" id="accLegacyRow"><input id="accLegacy" type="checkbox" checked> Bring over the progress already saved on this device</label>
+      <p id="accErr"></p>
+      <button type="submit" id="accGo">Create account</button>
+    </form>
+    <p class="accNote">Your progress saves to your account. For now accounts are kept in this browser; when online multiplayer launches they move to the game server so you can log in anywhere.</p>
+  </div>
+</div>
 <div id="toast"></div>
 <div id="pause" class="overlay"><div class="card">
   <div id="pauseMain"><h2>Paused</h2><p class="endSub" id="pauseSub">Your squad holds position while you're away.</p><div class="btns"><button id="btnResume" class="primary">Resume</button><button id="btnLoadout">Change loadout</button><button id="btnQuit">Quit to menu</button></div></div>

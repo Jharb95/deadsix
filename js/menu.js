@@ -7,6 +7,8 @@ import { buildGunModel } from './weapons.js';
 import { skinSwatch, TEX } from './textures.js';
 import { getProfile, saveProfile, isUnlocked, getWeaponSkin, challengeProgress, rewardInfo, unlockAll, resetProgress } from './save.js';
 import { setVolume, setVoice, initAudio, sfxClick, sfxCoins, sfxDeny, sfxLootShake, sfxLootReveal } from './audio.js';
+import { leaderboard } from './net.js';
+import { changePassword, currentUser } from './accounts.js';
 import { LOOT_BOXES, LOOT_POOL, buyBox, openBox, boxCount, tbucks, collection, rarityTier } from './loot.js';
 import { isDev } from './debug.js';
 import { levelInfo, rankName, badgeHtml, canPrestige, doPrestige, PRESTIGE_COLORS, MAX_LEVEL, MAX_PRESTIGE, XP, TOTAL } from './progression.js';
@@ -175,7 +177,7 @@ export class Menu {
     this.preview.setMode((tab === 'armory' && this.armoryTab === 'weapon') || tab === 'loadout' ? 'gun' : 'home');
     const html = this['render_' + tab]();
     $('menuPanel').innerHTML = html;
-    $('menuPanel').classList.toggle('wide', tab === 'store');
+    $('menuPanel').classList.toggle('wide', tab === 'store' || tab === 'leaderboard');
     $('menuPanel').scrollTop = 0;
     this.refreshPreview();
   }
@@ -254,7 +256,16 @@ export class Menu {
   render_settings() {
     const s = getProfile().settings;
     return `<h2>Settings</h2>
-    <label class="field">Callsign<input id="setName" maxlength="16" value="${esc(getProfile().name)}"></label>
+    <h3 style="margin-top:4px">Account</h3>
+    <p class="sub">Signed in as <b>${esc(currentUser() || getProfile().name)}</b>. Your progress saves to this account.</p>
+    <div class="row"><button class="ghost" data-act="logout">Log out</button><button class="ghost" data-act="chpw">Change password</button></div>
+    <div id="chpwBox" style="display:none;margin:8px 0 4px">
+      <label class="field">Current password<input id="pwOld" type="password" autocomplete="current-password" maxlength="64"></label>
+      <label class="field">New password<input id="pwNew" type="password" autocomplete="new-password" maxlength="64"></label>
+      <div class="row"><button class="ghost" data-act="chpwGo">Save new password</button></div>
+    </div>
+    <p class="sub" id="accMsg"></p>
+    <h3>Game</h3>
     <label class="field">Mouse sensitivity <output id="oSens">${s.sens.toFixed(2)}</output><input id="setSens" type="range" min="0.2" max="3" step="0.05" value="${s.sens}"></label>
     <label class="field">Field of view <output id="oFov">${s.fov}</output><input id="setFov" type="range" min="65" max="105" step="1" value="${s.fov}"></label>
     <label class="field">Volume <output id="oVol">${Math.round(s.volume * 100)}%</output><input id="setVol" type="range" min="0" max="1" step="0.05" value="${s.volume}"></label>
@@ -267,6 +278,18 @@ export class Menu {
     <p class="sub">Dev mode is on. Press \` in a match for the debug menu.</p>
     <div class="row"><button class="ghost" data-act="unlockall">Unlock all skins</button><button class="ghost danger" data-act="reset">Reset progress</button></div>` : ''}
     <p class="sub" id="setMsg"></p>`;
+  }
+
+  // ---------- LEADERBOARD (global kills; this device until multiplayer launches)
+  render_leaderboard() {
+    leaderboard.top(50).then((rows) => {
+      const el = document.getElementById('lbBody'); if (!el || this.tab !== 'leaderboard') return;
+      el.innerHTML = rows.length ? rows.map((r, i) => `<tr class="${r.me ? 'me' : ''}"><td class="rk">${i + 1}</td><td><div class="pn">${badgeHtml({ xp: r.xp, prestige: r.prestige })}${esc(r.name)}${r.me ? ' <small>(you)</small>' : ''}</div></td><td class="n"><b>${r.kills.toLocaleString()}</b></td><td class="n">${r.zombieKills.toLocaleString()}</td><td class="n">${r.pvpKills.toLocaleString()}</td><td class="n">${r.headshots.toLocaleString()}</td><td class="n">${r.bestWave}</td></tr>`).join('')
+        : '<tr><td colspan="7">No players yet.</td></tr>';
+    });
+    return `<h2>Leaderboard</h2>
+      <div class="lbStatus ${leaderboard.online ? 'live' : ''}"><i></i><div><b>${leaderboard.online ? 'Global · live' : 'Global kills go live with online multiplayer'}</b><br><small>${leaderboard.online ? 'Every player, every match.' : 'Until then this ranks every account on this device. Your totals carry over when it goes global.'}</small></div></div>
+      <table class="lbTable"><thead><tr><th>#</th><th>Player</th><th class="n">Kills</th><th class="n">Zombies</th><th class="n">TDM</th><th class="n">Headshots</th><th class="n">Best wave</th></tr></thead><tbody id="lbBody"><tr><td colspan="7">Loading…</td></tr></tbody></table>`;
   }
 
   // ---------- STORE (loot boxes bought with T-Bucks)
@@ -362,6 +385,14 @@ export class Menu {
     else if (d.act === 'prestige') {
       if (t.dataset.armed) { if (doPrestige()) { sfxClick(0.5); this.show('challenges'); this.refreshPreview(); } }
       else { t.dataset.armed = '1'; t.textContent = 'Click again to confirm prestige'; }
+    }
+    else if (d.act === 'logout') { window.__logout && window.__logout(); }
+    else if (d.act === 'chpw') { const b = $('chpwBox'); b.style.display = b.style.display === 'none' ? '' : 'none'; }
+    else if (d.act === 'chpwGo') {
+      changePassword(currentUser(), $('pwOld').value, $('pwNew').value).then((r) => {
+        $('accMsg').textContent = r.ok ? 'Password changed.' : r.error;
+        if (r.ok) { $('pwOld').value = ''; $('pwNew').value = ''; $('chpwBox').style.display = 'none'; }
+      });
     }
     else if (d.act === 'unlockall') { unlockAll(); $('setMsg').textContent = 'All skins unlocked.'; }
     else if (d.act === 'reset') {

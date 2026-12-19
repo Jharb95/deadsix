@@ -24,10 +24,14 @@ function defaults() {
 
 let profile = null;
 let saveTimer = 0;
+// Each account saves under its own key (see accounts.js). null = not logged in yet: nothing is saved.
+let saveKey = null;
+export { SAVE_KEY };
 
-export function loadProfile(fallback) {
+export function loadProfile(fallback, key = null) {
+  saveKey = key;
   let data = null;
-  try { data = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { data = null; }
+  try { data = key ? JSON.parse(localStorage.getItem(key) || 'null') : null; } catch (e) { data = null; }
   if (!data && fallback) data = fallback;
   const d = defaults();
   profile = Object.assign(d, data || {});
@@ -49,7 +53,9 @@ export function getProfile() { return profile; }
 export function saveProfile(now) {
   if (!profile) return;
   clearTimeout(saveTimer);
-  const write = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(profile)); } catch (e) { /* storage blocked: progress lasts this session */ } };
+  if (!saveKey) return;
+  const key = saveKey;
+  const write = () => { try { localStorage.setItem(key, JSON.stringify(profile)); } catch (e) { /* storage blocked: progress lasts this session */ } };
   if (now) write(); else saveTimer = setTimeout(write, 400);
 }
 
@@ -103,8 +109,8 @@ export function unlockAll() {
 }
 
 export function resetProgress() {
-  const keepSettings = profile.settings;
-  profile = Object.assign(defaults(), { settings: keepSettings });
+  const keepSettings = profile.settings, name = profile.name;
+  profile = Object.assign(defaults(), { settings: keepSettings, name });
   saveProfile(true);
   return profile;
 }

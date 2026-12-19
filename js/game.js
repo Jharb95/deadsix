@@ -16,7 +16,7 @@ import { createOperator, createZombie, playAction, poseZombieArms, poseOperatorA
 import { ViewModel, buildGunModel } from './weapons.js';
 import * as SFX from './audio.js';
 import { getProfile, addStat, setStatMax, getWeaponSkin, saveProfile, rewardInfo } from './save.js';
-import { decalTexture, TEX, canvasTex } from './textures.js';
+import { decalTexture, bloodTexture, TEX, canvasTex } from './textures.js';
 import { DEBUG } from './debug.js';
 import { XP, addXP, levelInfo, rankName, MAX_LEVEL } from './progression.js';
 
@@ -664,7 +664,19 @@ export class Game {
     const dm = new THREE.MeshBasicMaterial({ map: decalTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
     for (let i = 0; i < (this.isRange ? 320 : 70); i++) { const m = new THREE.Mesh(dg, dm); m.visible = false; this.scene.add(m); this.decals.push(m); }
     this.decalI = 0;
-    const N = 500;
+    // blood splats on floors and walls (fade out after a while)
+    this.bloods = [];
+    const btex = bloodTexture();
+    for (let i = 0; i < 48; i++) {
+      const g = new THREE.PlaneGeometry(1, 1);
+      const k = i % 4, uv = g.attributes.uv;
+      for (let j = 0; j < uv.count; j++) uv.setX(j, (k + uv.getX(j)) / 4);
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: btex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
+      m.visible = false; m.renderOrder = 1;
+      this.scene.add(m); this.bloods.push({ m, t: 0 });
+    }
+    this.bloodI = 0;
+    const N = 700;
     this.pN = N; this.pI = 0;
     this.pPos = new Float32Array(N * 3); this.pCol = new Float32Array(N * 3); this.pVel = new Float32Array(N * 3); this.pLife = new Float32Array(N);
     const pg = new THREE.BufferGeometry();
@@ -690,6 +702,52 @@ export class Game {
     t.l.visible = true; t.life = 0.06; t.l.material.opacity = 0.85;
   }
 
+  // Blood when someone (or something) gets hit: a directional spray plus a splat on the
+  // wall behind them or the floor under them
+  blood(point, dir, big = false, scale = 1) {
+    const n = big ? 22 : 12;
+    for (let k = 0; k < n; k++) {
+      const i = this.pI++ % this.pN;
+      this.pPos[i * 3] = point.x; this.pPos[i * 3 + 1] = point.y; this.pPos[i * 3 + 2] = point.z;
+      const sp = 1.5 + Math.random() * 3.5;
+      this.pVel[i * 3] = dir.x * sp + (Math.random() - 0.5) * 2.2;
+      this.pVel[i * 3 + 1] = dir.y * sp + Math.random() * 2.2;
+      this.pVel[i * 3 + 2] = dir.z * sp + (Math.random() - 0.5) * 2.2;
+      const s = 0.45 + Math.random() * 0.4;
+      this.pCol[i * 3] = 0.55 * s; this.pCol[i * 3 + 1] = 0.02 * s; this.pCol[i * 3 + 2] = 0.03 * s;
+      this.pLife[i] = 0.35 + Math.random() * 0.45;
+    }
+    // splat: wall within reach behind the target, otherwise the floor
+    if (Math.random() < (big ? 0.95 : 0.6)) {
+      const flat = V().set(dir.x, 0, dir.z);
+      if (flat.lengthSq() < 1e-4) flat.set(1, 0, 0);
+      flat.normalize();
+      const r = this.rayWalls(point, flat, 2.6);
+      if (r.t < 2.6 && r.n && Math.abs(r.n.y) < 0.5) this.splat(V().copy(point).addScaledVector(flat, r.t), V().copy(r.n), (0.45 + Math.random() * 0.4) * scale, point.y);
+      else {
+        const gx = point.x + flat.x * (0.4 + Math.random() * 1.2), gz = point.z + flat.z * (0.4 + Math.random() * 1.2);
+        this.splat(V().set(gx, this.groundAt(gx, gz) + 0.012, gz), _v3.set(0, 1, 0), (0.6 + Math.random() * 0.5) * scale);
+      }
+    }
+  }
+
+  splat(pos, n, size, fromY) {
+    const b = this.bloods[this.bloodI++ % this.bloods.length];
+    b.m.position.copy(pos).addScaledVector(n, 0.01);
+    if (fromY !== undefined) b.m.position.y = Math.max(0.15, Math.min(fromY, b.m.position.y));
+    b.m.lookAt(_v1.copy(b.m.position).add(n));
+    b.m.rotateZ(Math.random() * 6.28);
+    b.m.scale.set(size, size * (0.8 + Math.random() * 0.4), 1);
+    b.m.material.opacity = 1; b.m.visible = true; b.t = 30;
+  }
+
+  // top of whatever low floor (raised sidewalk etc.) is under a point
+  groundAt(x, z) {
+    let y = 0;
+    for (const c of this.map.colliders) if (c.maxY <= 0.5 && x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ) y = Math.max(y, c.maxY);
+    return y;
+  }
+
   decal(point, n) {
     const d = this.decals[this.decalI++ % this.decals.length];
     d.position.copy(point).addScaledVector(n, 0.01);
@@ -711,6 +769,7 @@ export class Game {
   }
 
   updateEffects(dt) {
+    for (const b of this.bloods) if (b.t > 0) { b.t -= dt; if (b.t < 6) b.m.material.opacity = Math.max(0, b.t / 6); if (b.t <= 0) b.m.visible = false; }
     for (const t of this.tracers) if (t.life > 0) { t.life -= dt; t.l.material.opacity = Math.max(0, t.life / 0.06) * 0.85; if (t.life <= 0) t.l.visible = false; }
     const P = this.pPos, Vv = this.pVel;
     for (let i = 0; i < this.pN; i++) {
@@ -920,7 +979,7 @@ export class Game {
       if (prev) { prev.dmg += dmg; prev.head = prev.head || c.head; }
       else hits.set(c.z, { dmg: w.oneShot ? 1e6 : dmg, head: c.head, point });
       if (c.z.kind === 'target') { this.recordTargetHit(c.z, point, c.head, w.oneShot ? 0 : dmg); endT = c.t; continue; }
-      this.burst(point, c.head ? 14 : 8, 0x9a1010, 3);
+      this.blood(point, dir, c.head, c.z.def ? c.z.def.scale : 1);
       endT = c.t;
     }
     const end = origin.clone().addScaledVector(dir, Math.min(endT, 250));
@@ -1410,7 +1469,7 @@ export class Game {
     const pellets = w.pellets || 1;
     const fall = pellets > 1 ? (d < 8 ? 0.85 : d < 16 ? 0.45 : 0.18) : 1;
     const dmg = w.dmg * pellets * fall * (head ? w.head : 1) * (isZ ? 0.85 : 1);
-    if (!t.isPlayer) this.burst(target, 6, 0x9a1010, 2.5);
+    if (!t.isPlayer) this.blood(target, _dir.subVectors(target, muzzle).normalize(), head, t.def ? t.def.scale : 1);
     this.damage(t, dmg, head, b, b.weaponId, target);
   }
 
@@ -1616,7 +1675,7 @@ export class Game {
     let any = false, kills = 0;
     for (const { t } of hits.slice(0, w.cleave || 1)) {
       const pt = V().set(t.pos.x, (t.pos.y || 0) + 1.3 * (t.def ? t.def.scale : 1), t.pos.z);
-      this.burst(pt, w.heavy ? 22 : 14, 0x9a1010, w.heavy ? 4 : 3);
+      this.blood(pt, fwd, w.heavy, t.def ? t.def.scale : 1);
       if (t.kind === 'zombie' && w.heavy) { t.flinch = 0.5; t.vel.x += fwd.x * 3; t.vel.z += fwd.z * 3; }
       if (this.damage(t, w.dmg, false, p, w.id, pt)) kills++;
       any = true;

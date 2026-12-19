@@ -34,3 +34,36 @@ export class OfflineNet {
 }
 
 export const net = new OfflineNet();
+
+// =============================================================
+//  Leaderboards
+// -------------------------------------------------------------
+//  "Global kills" = zombie kills + Team Deathmatch kills.
+//  Until the game server exists there is no shared database, so the board
+//  ranks every account saved on THIS device. When multiplayer launches,
+//  top() will fetch from the server instead (GET /leaderboard/kills) and
+//  submit() will post your totals after each match — the menu stays the same.
+// =============================================================
+import { listAccounts, readProfile, currentUser } from './accounts.js';
+import { getProfile } from './save.js';
+
+export const leaderboard = {
+  online: false,
+  // returns [{ name, prestige, xp, kills, zombieKills, pvpKills, headshots, bestWave, me }]
+  async top(limit = 50) {
+    const me = currentUser();
+    const rows = listAccounts().map((name) => {
+      const p = name === me ? getProfile() : readProfile(name);
+      const s = (p && p.stats) || {};
+      return {
+        name, prestige: (p && p.prestige) || 0, xp: (p && p.xp) || 0,
+        zombieKills: s.kills || 0, pvpKills: s.pvpKills || 0, headshots: s.headshots || 0, bestWave: s.bestWave || 0,
+        kills: (s.kills || 0) + (s.pvpKills || 0), me: name === me,
+      };
+    });
+    rows.sort((a, b) => b.kills - a.kills || b.headshots - a.headshots || a.name.localeCompare(b.name));
+    return rows.slice(0, limit);
+  },
+  // called after every match; a no-op until the server exists
+  async submit() { return false; },
+};

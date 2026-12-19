@@ -87,12 +87,32 @@ export class ZombieShop {
   // --------------------------------------------------------------- mystery box
   buildBox() {
     const root = new THREE.Group();
+    // the chest is one model: cut it at the seam into a body and a lid that swings open on a back hinge
+    const S = 1.5, SEAM = 0.272, HINGE_Z = -0.235;
+    const lid = new THREE.Group();
+    lid.position.set(0, SEAM * S, HINGE_Z * S);
     const model = buildPropModel('Chest_Special');
-    if (model) { model.scale.setScalar(1.5); root.add(model); }
-    else {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.6, 0.7), new THREE.MeshStandardMaterial({ color: 0x5a3b20, roughness: 0.8 }));
-      m.position.y = 0.3; root.add(m);
+    if (model) {
+      for (const m of model.children) {
+        const [body, top] = splitAtY(m.geometry, SEAM);
+        const bm = new THREE.Mesh(body, m.material); bm.scale.setScalar(S); bm.castShadow = true; root.add(bm);
+        top.translate(0, -SEAM, -HINGE_Z);
+        const tm = new THREE.Mesh(top, m.material); tm.scale.setScalar(S); tm.castShadow = true; lid.add(tm);
+      }
+    } else {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.4, 0.7), new THREE.MeshStandardMaterial({ color: 0x5a3b20, roughness: 0.8 }));
+      m.position.y = 0.2; root.add(m);
+      const l = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.2, 0.7), m.material); l.position.set(0, 0.1, 0.35); lid.add(l);
     }
+    root.add(lid);
+    // light spilling out of the open box
+    const glowMat = new THREE.MeshBasicMaterial({ color: 0x9fe4ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.6), glowMat);
+    glow.rotation.x = -Math.PI / 2; glow.position.y = SEAM * S - 0.02;
+    root.add(glow);
+    const rays = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.35, 1.6, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0x8fdcff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    rays.position.y = SEAM * S + 0.8;
+    root.add(rays);
     // glowing question marks on both long sides
     const qTex = questionTexture();
     for (const sgn of [1, -1]) {
@@ -112,7 +132,7 @@ export class ZombieShop {
     show.position.y = 0.55;
     root.add(show);
     this.group.add(root);
-    this.box = { root, beam, light, show, state: 'idle', t: 0, spot: 0, uses: 0, gunId: null, shown: null, nextSwap: 0, cost: ZOMBIE_ECON.boxCost, x: 0, z: 0 };
+    this.box = { root, beam, light, show, lid, glow, rays, open: 0, state: 'idle', t: 0, spot: 0, uses: 0, gunId: null, shown: null, nextSwap: 0, cost: ZOMBIE_ECON.boxCost, x: 0, z: 0 };
     this.placeBox(0);
   }
 
@@ -315,6 +335,16 @@ export class ZombieShop {
       }
     }
     b.light.intensity = b.state === 'spin' ? 10 + Math.sin(g.time * 20) * 3 : 7;
+    // lid: pops open when you buy, stays open while the gun is up, eases shut afterwards
+    const want = b.state === 'spin' || b.state === 'ready' || b.state === 'leave' ? 1 : 0;
+    b.open += (want - b.open) * Math.min(1, dt * (want ? 9 : 4));
+    const wob = b.state === 'spin' ? Math.sin(g.time * 26) * 0.04 * (1 - Math.min(1, b.t / 4.2)) : 0;
+    b.lid.rotation.x = -b.open * 1.95 + wob;
+    b.glow.material.opacity = b.open * 0.9;
+    b.rays.material.opacity = b.open * (0.16 + Math.sin(g.time * 7) * 0.05);
+    b.rays.rotation.y += dt * 0.8;
+    // shake a little as it opens
+    b.root.children[0] && (b.root.position.y = b.state === 'spin' && b.t < 0.35 ? Math.sin(b.t * 60) * 0.02 : b.state === 'leave' ? b.root.position.y : 0);
   }
 
   dispose() {
@@ -360,6 +390,24 @@ function questionTexture() {
   g.fillText('?', 64, 70);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+
+// split a mesh into the part below a height and the part above it (by triangle centre)
+function splitAtY(geo, y) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  const pos = g.attributes.position, n = pos.count / 3;
+  const lo = [], hi = [];
+  for (let t = 0; t < n; t++) ((pos.getY(t * 3) + pos.getY(t * 3 + 1) + pos.getY(t * 3 + 2)) / 3 > y ? hi : lo).push(t);
+  const pick = (tris) => {
+    const out = new THREE.BufferGeometry();
+    for (const [name, a] of Object.entries(g.attributes)) {
+      const arr = new Float32Array(tris.length * 3 * a.itemSize);
+      tris.forEach((t, k) => { for (let v = 0; v < 3; v++) for (let c = 0; c < a.itemSize; c++) arr[(k * 3 + v) * a.itemSize + c] = a.getComponent(t * 3 + v, c); });
+      out.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize));
+    }
+    return out;
+  };
+  return [pick(lo), pick(hi)];
 }
 
 function teddy() {
