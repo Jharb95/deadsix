@@ -304,7 +304,7 @@ export function buildMap(id, scene) {
     // Apocalypse-kit model (props.js). opts: { y, scale, solid }
     prop(name, x, z, rot = 0, opts = {}) {
       if (!hasProp(name)) return false;
-      const p = { name, x, z, rot, y: opts.y || 0, scale: opts.scale || 1, solid: opts.solid, flip: opts.flip, noShadow: opts.noShadow };
+      const p = { name, x, z, rot, y: opts.y || 0, scale: opts.scale || 1, solid: opts.solid, flip: opts.flip, noShadow: opts.noShadow, back: opts.back };
       b.placed.push(p);
       for (const c of propColliders(p)) colliders.push(c);
       return true;
@@ -379,8 +379,10 @@ export function buildMap(id, scene) {
   const gtex = TEX[def.ground].clone();
   gtex.needsUpdate = true;
   gtex.repeat.set(gsize / def.groundTile, gsize / def.groundTile);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(gsize, gsize), new THREE.MeshStandardMaterial({ map: gtex, roughness: 1 }));
+  // pushed back in the depth buffer so floors/roads laid on top never flicker against it
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(gsize, gsize), new THREE.MeshStandardMaterial({ map: gtex, roughness: 1, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 8 }));
   ground.rotation.x = -Math.PI / 2;
+  ground.position.y = def.groundY ?? 0;
   ground.receiveShadow = true;
   group.add(ground);
 

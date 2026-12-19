@@ -129,7 +129,13 @@ export function buildPropMeshes(placements, shadows = true) {
   for (const [name, list] of Object.entries(byName)) {
     const t = templates[name];
     for (const part of t.parts) {
-      const im = new THREE.InstancedMesh(part.geo, part.mat, list.length);
+      let mat = part.mat;
+      if (list[0].back) {
+        // pieces that overlap others at the same height (sidewalk tiles) sit slightly behind in depth
+        const push = (m) => { const c = m.clone(); c.polygonOffset = true; c.polygonOffsetFactor = 2; c.polygonOffsetUnits = 4; return c; };
+        mat = Array.isArray(mat) ? mat.map(push) : push(mat);
+      }
+      const im = new THREE.InstancedMesh(part.geo, mat, list.length);
       list.forEach((p, i) => {
         q.setFromEuler(e.set(p.flip ? Math.PI : 0, p.rot || 0, 0, 'YXZ')); pos.set(p.x, p.y || 0, p.z); sc.setScalar(p.scale || 1);
         im.setMatrixAt(i, m.compose(pos, q, sc));

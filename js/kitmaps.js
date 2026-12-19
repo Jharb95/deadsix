@@ -43,7 +43,7 @@ function buildDowntown(b) {
     for (let i = 0; i < 9; i++) for (let j = 0; j < 9; j++) {
       const x = 10.5 + i * 3, z = 10.5 + j * 3;
       if (x < 12.33 + 1.5 && z < 12.33 + 1.5) continue; // inside the intersection piece
-      b.prop(D + 'Sidewalk_NoCurb_3m', sx * x, sz * z, 0, { y: SY - 0.004 });
+      b.prop(D + 'Sidewalk_NoCurb_3m', sx * x, sz * z, 0, { y: SY - 0.01, back: true });
     }
   }
   // the ring of tall buildings (they are also the map's walls)
@@ -105,7 +105,7 @@ function buildDowntown(b) {
 export const DOWNTOWN = {
   id: 'downtown', name: 'Downtown', desc: 'Four-lane crossroads between tall brick buildings. Long sightlines, shops to fight in.',
   kits: ['downtown'],
-  half: 35, bounds: 40, ground: 'concrete', groundTile: 5,
+  half: 35, bounds: 40, ground: 'concrete', groundTile: 5, groundY: -0.03,
   sky: { top: '#3a4766', bottom: '#f0a46a' }, fog: { color: '#c79a7c', near: 45, far: 170 },
   sun: { color: '#ffc28a', intensity: 2.3, dir: [0.75, 0.55, 0.3] }, hemi: { sky: '#aab9d8', ground: '#5a4a3c', intensity: 0.95 },
   teamSpawns: { IDF: lineSpawns(-30, 0, 0, 2.2, 6, E), PLO: lineSpawns(30, 0, 0, 2.2, 6, W) },
@@ -235,7 +235,7 @@ function buildLab(b) {
 export const LAB_ZETA = {
   id: 'lab', name: 'Lab Zeta', desc: 'Sealed sci-fi research lab. Tight corridors, a central hub, and vents the dead crawl out of.',
   kits: ['scifi'],
-  half: HALF_LAB - 2, bounds: HALF_LAB + 2, ground: 'metal', groundTile: 4,
+  half: HALF_LAB - 2, bounds: HALF_LAB + 2, ground: 'metal', groundTile: 4, groundY: -0.03,
   sky: { top: '#03050b', bottom: '#0c1626' }, fog: { color: '#0b1018', near: 22, far: 75 },
   sun: { color: '#cfe0ff', intensity: 0.9, dir: [0.3, 1, 0.2] }, hemi: { sky: '#a9c4ff', ground: '#262a36', intensity: 0.85 },
   noSunShadow: true,

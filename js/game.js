@@ -38,7 +38,7 @@ export class Game {
     this.enemyId = this.teamId === 'IDF' ? 'PLO' : 'IDF';
     this.team = TEAMS[this.teamId];
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(this.settings.fov, innerWidth / innerHeight, 0.05, 600);
+    this.camera = new THREE.PerspectiveCamera(this.settings.fov, innerWidth / innerHeight, 0.1, 600);
     this.camera.rotation.order = 'YXZ';
     this.scene.add(this.camera);
     this.map = buildMap(this.mapId, this.scene);
