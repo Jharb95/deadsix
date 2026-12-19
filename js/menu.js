@@ -8,7 +8,7 @@ import { skinSwatch, TEX } from './textures.js';
 import { getProfile, saveProfile, isUnlocked, getWeaponSkin, challengeProgress, rewardInfo, unlockAll, resetProgress } from './save.js';
 import { setVolume, setVoice, initAudio, sfxClick, sfxCoins, sfxDeny, sfxLootShake, sfxLootReveal } from './audio.js';
 import { leaderboard } from './net.js';
-import { changePassword, currentUser } from './accounts.js';
+import { changePassword, currentUser, isOnline } from './accounts.js';
 import { LOOT_BOXES, LOOT_POOL, buyBox, openBox, boxCount, tbucks, collection, rarityTier } from './loot.js';
 import { isDev } from './debug.js';
 import { levelInfo, rankName, badgeHtml, canPrestige, doPrestige, PRESTIGE_COLORS, MAX_LEVEL, MAX_PRESTIGE, XP, TOTAL } from './progression.js';
@@ -257,7 +257,7 @@ export class Menu {
     const s = getProfile().settings;
     return `<h2>Settings</h2>
     <h3 style="margin-top:4px">Account</h3>
-    <p class="sub">Signed in as <b>${esc(currentUser() || getProfile().name)}</b>. Your progress saves to this account.</p>
+    <p class="sub">Signed in as <b>${esc(currentUser() || getProfile().name)}</b>. ${isOnline() ? '<span class="netOn">● Online</span> Your progress saves to the cloud, so you can log in from any computer.' : '<span class="netOff">● Offline</span> Your progress saves in this browser. It uploads when the game server is reachable.'}</p>
     <div class="row"><button class="ghost" data-act="logout">Log out</button><button class="ghost" data-act="chpw">Change password</button></div>
     <div id="chpwBox" style="display:none;margin:8px 0 4px">
       <label class="field">Current password<input id="pwOld" type="password" autocomplete="current-password" maxlength="64"></label>
@@ -284,11 +284,11 @@ export class Menu {
   render_leaderboard() {
     leaderboard.top(50).then((rows) => {
       const el = document.getElementById('lbBody'); if (!el || this.tab !== 'leaderboard') return;
-      el.innerHTML = rows.length ? rows.map((r, i) => `<tr class="${r.me ? 'me' : ''}"><td class="rk">${i + 1}</td><td><div class="pn">${badgeHtml({ xp: r.xp, prestige: r.prestige })}${esc(r.name)}${r.me ? ' <small>(you)</small>' : ''}</div></td><td class="n"><b>${r.kills.toLocaleString()}</b></td><td class="n">${r.zombieKills.toLocaleString()}</td><td class="n">${r.pvpKills.toLocaleString()}</td><td class="n">${r.headshots.toLocaleString()}</td><td class="n">${r.bestWave}</td></tr>`).join('')
+      el.innerHTML = rows.length ? rows.map((r, i) => `${r.apart ? '<tr class="gap"><td colspan="7">⋯</td></tr>' : ''}<tr class="${r.me ? 'me' : ''}"><td class="rk">${r.rank || i + 1}</td><td><div class="pn">${badgeHtml({ xp: r.xp, prestige: r.prestige })}${esc(r.name)}${r.me ? ' <small>(you)</small>' : ''}</div></td><td class="n"><b>${r.kills.toLocaleString()}</b></td><td class="n">${r.zombieKills.toLocaleString()}</td><td class="n">${r.pvpKills.toLocaleString()}</td><td class="n">${r.headshots.toLocaleString()}</td><td class="n">${r.bestWave}</td></tr>`).join('')
         : '<tr><td colspan="7">No players yet.</td></tr>';
     });
     return `<h2>Leaderboard</h2>
-      <div class="lbStatus ${leaderboard.online ? 'live' : ''}"><i></i><div><b>${leaderboard.online ? 'Global · live' : 'Global kills go live with online multiplayer'}</b><br><small>${leaderboard.online ? 'Every player, every match.' : 'Until then this ranks every account on this device. Your totals carry over when it goes global.'}</small></div></div>
+      <div class="lbStatus ${leaderboard.online ? 'live' : ''}"><i></i><div><b>${leaderboard.online ? 'Global · live' : 'Offline · this device only'}</b><br><small>${leaderboard.online ? 'Every DEAD SIX player, ranked by total kills.' : 'Can\'t reach the game server, so this ranks the accounts on this device. Your totals upload when you\'re back online.'}</small></div></div>
       <table class="lbTable"><thead><tr><th>#</th><th>Player</th><th class="n">Kills</th><th class="n">Zombies</th><th class="n">TDM</th><th class="n">Headshots</th><th class="n">Best wave</th></tr></thead><tbody id="lbBody"><tr><td colspan="7">Loading…</td></tr></tbody></table>`;
   }
 

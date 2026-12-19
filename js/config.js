@@ -6,6 +6,11 @@
 export const GAME_NAME = 'DEAD SIX';
 export const SAVE_KEY = 'deadsix.profile.v1';
 
+// Game server (Cloudflare Worker in /server). Paste the URL Cloudflare gives you
+// after deploying, e.g. 'https://deadsix-api.yourname.workers.dev'. Leave it empty
+// and the game keeps accounts in this browser only.
+export const API_URL = '';
+
 // Game modes. Lobby sizes are what multiplayer will use later:
 //  zombies -> 4 players per lobby (one squad); a 5th player opens a new lobby
 //  tdm     -> 12 players per lobby (6v6); AI bots fill empty slots until people join

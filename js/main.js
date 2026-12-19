@@ -14,7 +14,7 @@ import { TEX } from './textures.js';
 import { MAPS } from './maps.js';
 import { TEAMS, WEAPONS, PRIMARIES, SECONDARIES, SCAVENGED, MELEE } from './config.js';
 import { DebugMenu, isDevCombo, toggleDev, isDev } from './debug.js';
-import { currentUser, createAccount, login, logout, profileKey, hasLegacyProgress, listAccounts, snapshot, restore } from './accounts.js';
+import { currentUser, createAccount, login, logout, profileKey, hasLegacyProgress, listAccounts, snapshot, restore, initAccounts, isOnline, setOnExpired } from './accounts.js';
 import { leaderboard } from './net.js';
 import { levelInfo, rankName, MAX_LEVEL } from './progression.js';
 
@@ -25,6 +25,8 @@ function boot(hotData) {
   // keep accounts + progress across page reloads inside Claude even if localStorage is blocked
   if (hotData && hotData.accounts) restore(hotData.accounts);
   else if (hotData && hotData.profile) { try { if (!localStorage.getItem('deadsix.profile.v1')) localStorage.setItem('deadsix.profile.v1', JSON.stringify(hotData.profile)); } catch (e) { /* no storage */ } }
+  // is the game server reachable? (checked while the 3D scene loads)
+  const accountsReady = initAccounts();
   const user = currentUser();
   loadProfile(null, user ? profileKey(user) : null);
   if (user) getProfile().name = user;
@@ -84,8 +86,13 @@ function boot(hotData) {
     window.__menuPreview = preview;
     menu = new Menu(preview, { deploy, quality: (q) => { if (q !== quality) setQuality(q); } });
     preview.resize(innerWidth, innerHeight);
-    $('loading').classList.add('done');
-    if (currentUser()) menu.open(); else showAccount();
+    accountsReady.then(() => {
+      $('loading').classList.add('done');
+      const u = currentUser();
+      if (u) signedIn(u);
+      else { loadProfile(null, null); showAccount(); }
+    });
+    setOnExpired(() => { if (game) leaveGame(); loadProfile(null, null); menu.close(); showAccount('login'); $('accErr').textContent = 'You were logged out. Please log in again.'; });
     requestAnimationFrame(loop);
   }
 
@@ -99,9 +106,13 @@ function boot(hotData) {
     $('accLegacyRow').style.display = create && hasLegacyProgress() ? '' : 'none';
     $('accPass').autocomplete = create ? 'new-password' : 'current-password';
     $('accGo').textContent = create ? 'Create account' : 'Log in';
-    $('accErr').textContent = '';
+    $('accErr').textContent = ''; $('accOk').textContent = '';
     const saved = listAccounts();
-    $('accSaved').innerHTML = !create && saved.length ? `On this device: ${saved.map((n) => `<button type="button" data-accname="${esc(n)}">${esc(n)}</button>`).join('')}` : '';
+    $('accSaved').innerHTML = !create && saved.length ? `${isOnline() ? 'Recent' : 'On this device'}: ${saved.map((n) => `<button type="button" data-accname="${esc(n)}">${esc(n)}</button>`).join('')}` : '';
+    $('accNet').innerHTML = isOnline() ? '<span class="netOn">● Online</span> · log in from any computer' : '<span class="netOff">● Offline</span> · accounts are kept in this browser';
+    $('accNote').textContent = isOnline()
+      ? 'Your progress saves to your account on the game server. Accounts you made on this device before move online the first time you log in.'
+      : 'The game server can\'t be reached, so this account is kept in this browser. Log in again when it\'s back and your progress uploads.';
     $('accountOv').classList.add('on');
     setTimeout(() => $('accUser').focus(), 50);
   }
@@ -129,6 +140,7 @@ function boot(hotData) {
     $('accGo').disabled = false;
     if (!r.ok) { $('accErr').textContent = r.error; return; }
     signedIn(r.user);
+    if (r.note) toast(r.note);
   });
   window.__logout = () => {
     if (game) leaveGame();
@@ -205,7 +217,7 @@ function boot(hotData) {
 
   // secret dev-mode keybind: Ctrl + Alt + Shift + D
   let toastT = 0;
-  const toast = (msg) => { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 1800); };
+  const toast = (msg) => { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), Math.max(1800, msg.length * 55)); };
   addEventListener('keydown', (e) => {
     if (isDevCombo(e)) {
       e.preventDefault();

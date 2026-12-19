@@ -1,0 +1,28 @@
+# DEAD SIX backend (Cloudflare Workers)
+# Deploy: see server/README.md. No IDs to fill in: Wrangler creates the
+# database the first time you deploy.
+name = "deadsix-api"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+# Accounts, saved progress, leaderboard
+[[d1_databases]]
+binding = "DB"
+database_name = "deadsix"
+
+# Live matches: one Lobby object per match, one Matchmaker that finds open lobbies
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "Lobby"
+
+[[durable_objects.bindings]]
+name = "MATCHMAKER"
+class_name = "Matchmaker"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Lobby", "Matchmaker"]
+
+[vars]
+# Sites allowed to call the API, comma separated ("*" = any)
+ALLOWED_ORIGINS = "*"

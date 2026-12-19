@@ -346,8 +346,8 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
 .tbCard b{display:block;font:600 24px Teko,sans-serif;line-height:1;color:#ffd34d}.tbCard:not(.win) b{color:#bbb}.tbCard small{opacity:.8}
 /* ---- Accounts */
 #accountOv{position:fixed;inset:0;z-index:45;display:none;place-items:center;background:radial-gradient(circle at 50% 35%,#1b2632,#07090c 72%)}
-#accountOv.on{display:grid}
-.accCard{width:min(400px,92vw);background:rgba(12,16,22,.92);border:1px solid var(--line);border-radius:10px;padding:26px 26px 18px;box-shadow:0 20px 60px #000a}
+#accountOv.on{display:flex;overflow-y:auto;padding:16px 0;box-sizing:border-box}
+.accCard{margin:auto;width:min(400px,92vw);background:rgba(12,16,22,.92);border:1px solid var(--line);border-radius:10px;padding:26px 26px 18px;box-shadow:0 20px 60px #000a}
 .accCard .logo{text-align:center;margin-bottom:14px;font-size:44px;line-height:1}
 .accTabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:14px}
 .accTabs button{font:600 20px Teko,sans-serif;letter-spacing:.04em;padding:6px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--mute);border-radius:5px;cursor:pointer}
@@ -368,6 +368,10 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
 .lbTable{width:100%;border-collapse:collapse;font-size:15px}
 .lbTable th{text-align:left;font-weight:600;color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.08em;padding:6px 8px;border-bottom:1px solid var(--line)}
 .lbTable td{padding:8px;border-bottom:1px solid rgba(255,255,255,.05)}
+.lbTable tr.gap td{text-align:center;color:var(--mute);padding:2px}
+.netOn{color:#4dff88;font-weight:700}.netOff{color:#ffb020;font-weight:700}
+#accNet{font-size:13px;text-align:center;margin:-6px 0 12px;color:var(--mute)}
+#accOk{color:#4dff88;min-height:0;margin:0 0 8px;font-weight:600}
 .lbTable td.n{text-align:right;font-variant-numeric:tabular-nums}.lbTable th.n{text-align:right}
 .lbTable tr.me td{background:rgba(255,211,77,.08)}
 .lbTable .rk{font:600 22px Teko,sans-serif;width:44px;color:var(--mute)}
@@ -379,6 +383,7 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
 <div id="accountOv">
   <div class="accCard">
     <div class="logo">DEAD <span>SIX</span></div>
+    <div id="accNet"></div>
     <div class="accTabs"><button type="button" data-acc="create" class="on">Create account</button><button type="button" data-acc="login">Log in</button></div>
     <form id="accForm" autocomplete="on">
       <div id="accSaved"></div>
@@ -386,10 +391,10 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
       <label>Password<input id="accPass" name="password" type="password" autocomplete="new-password" maxlength="64"></label>
       <label id="accConfirmRow">Confirm password<input id="accPass2" type="password" autocomplete="new-password" maxlength="64"></label>
       <label class="check" id="accLegacyRow"><input id="accLegacy" type="checkbox" checked> Bring over the progress already saved on this device</label>
-      <p id="accErr"></p>
+      <p id="accErr"></p><p id="accOk"></p>
       <button type="submit" id="accGo">Create account</button>
     </form>
-    <p class="accNote">Your progress saves to your account. For now accounts are kept in this browser; when online multiplayer launches they move to the game server so you can log in anywhere.</p>
+    <p class="accNote" id="accNote"></p>
   </div>
 </div>
 <div id="toast"></div>

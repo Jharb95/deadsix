@@ -50,12 +50,20 @@ export function loadProfile(fallback, key = null) {
 
 export function getProfile() { return profile; }
 
+// accounts.js plugs in the cloud upload here when the game server is online
+let cloudSave = null;
+export function setCloudSave(fn) { cloudSave = fn; }
+
 export function saveProfile(now) {
   if (!profile) return;
   clearTimeout(saveTimer);
   if (!saveKey) return;
   const key = saveKey;
-  const write = () => { try { localStorage.setItem(key, JSON.stringify(profile)); } catch (e) { /* storage blocked: progress lasts this session */ } };
+  const write = () => {
+    profile.savedAt = Date.now();
+    try { localStorage.setItem(key, JSON.stringify(profile)); } catch (e) { /* storage blocked: progress lasts this session */ }
+    if (cloudSave) cloudSave(profile, now);
+  };
   if (now) write(); else saveTimer = setTimeout(write, 400);
 }
 
