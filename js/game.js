@@ -8,7 +8,9 @@
 //  server can take over the state later — see net.js.
 // =============================================================
 import * as THREE from 'three';
-import { PLAYER, WEAPONS, TEAMS, KILLSTREAKS, UAV_TIME, ZOMBIES, SQUAD_NAMES, START_TICKETS, OPERATOR_SKINS, MODES, BOT_GUNS, GRENADES } from './config.js';
+import { PLAYER, WEAPONS, TEAMS, KILLSTREAKS, UAV_TIME, ZOMBIES, SQUAD_NAMES, START_TICKETS, OPERATOR_SKINS, MODES, BOT_GUNS, GRENADES, ZOMBIE_ECON } from './config.js';
+import { ZombieShop } from './zshop.js';
+import { tbucksFor, addTbucks } from './loot.js';
 import { buildMap, NavGrid, MAPS } from './maps.js';
 import { createOperator, createZombie, playAction, poseZombieArms, poseOperatorArms, updateDeath, gunHoldOffset, resetZombieAnim, playZombieDeath } from './characters.js';
 import { ViewModel, buildGunModel } from './weapons.js';
@@ -41,7 +43,7 @@ export class Game {
     this.scene.add(this.camera);
     this.map = buildMap(this.mapId, this.scene);
     this.scene.environment = TEX.env || null;
-    this.scene.environmentIntensity = { outpost: 0.35, village: 0.25, warehouse: 0.12, crossroads: 0.28 }[this.mapId] ?? 0.3;
+    this.scene.environmentIntensity = MAPS[this.mapId].envIntensity ?? { outpost: 0.35, village: 0.25, warehouse: 0.12, crossroads: 0.28 }[this.mapId] ?? 0.3;
     this.map.setShadowQuality(this.settings.quality);
     this.nav = new NavGrid(this.map.bounds, this.map.colliders, 0.5); // half-metre cells so thin building walls always block
     if (this.isTdm) this.nav.buildWaypoints(MAPS[this.mapId]);
@@ -71,6 +73,9 @@ export class Game {
     this.fpsAcc = 0; this.fpsN = 0; this.fpsShown = 0;
     this.initEffects();
     this.initPlayer();
+    // Zombies: points, chalk wall-buys and the Mystery Box
+    this.shop = !this.isTdm && !this.isRange ? new ZombieShop(this) : null;
+    if (this.shop) this.hud.points(this.p.points, 0);
     if (this.isRange) this.createTargets(); else this.initBots();
     this.bindInput();
     this.hud.setTeam(this.teamId);
@@ -98,6 +103,7 @@ export class Game {
       kills: 0, deaths: 0, score: 0, streak: 0, ready: {}, used: {}, killedBy: null,
       slots: [lo.primary, lo.secondary, null], cur: 0, last: 1, ammo: {},
       meleeId: WEAPONS[lo.melee] ? lo.melee : 'knife',
+      points: ZOMBIE_ECON.start,
       fireCd: 0, reload: null, swap: null, melee: -1, meleeHit: false, adsT: 0, bloom: 0, kick: 0, recoilBack: 0, bob: 0,
     };
     this.respawnPlayer(true);
@@ -569,6 +575,7 @@ export class Game {
     else if (c === 'Digit5') this.useStreak('gdeagle');
     else if (c === 'KeyV' || c === 'KeyF') this.startMelee();
     else if (c === 'KeyT' && this.isRange) this.clearTargets();
+    else if (c === 'KeyE' && this.shop) this.shop.use();
   }
 
   onMouse(e, down) {
@@ -924,7 +931,13 @@ export class Game {
     if (t.kind === 'zombie') {
       if (t.dead) return false;
       t.hp -= dmg; t.flinch = 0.12;
-      if (t.hp > 0) return false;
+      const mine = shooter === this.p && this.shop;
+      if (t.hp > 0) {
+        // +10 a hit (once per shot, so shotgun pellets don't count ten times)
+        if (mine && t.ptsT !== this.time) { t.ptsT = this.time; this.addPoints(ZOMBIE_ECON.hit); }
+        return false;
+      }
+      if (mine) this.addPoints(WEAPONS[weaponId] && WEAPONS[weaponId].slot === 'melee' ? ZOMBIE_ECON.melee : head ? ZOMBIE_ECON.head : ZOMBIE_ECON.kill);
       this.killZombie(t, shooter, weaponId, head);
       return true;
     }
@@ -942,6 +955,13 @@ export class Game {
     if (t.hp > 0) return false;
     this.killSoldier(t, shooter, weaponId, head);
     return true;
+  }
+
+  // Zombies points you spend on wall-buys and the Mystery Box
+  addPoints(n) {
+    if (!this.shop) return;
+    this.p.points += n;
+    this.hud.points(this.p.points, n);
   }
 
   // XP for anything the player does. Objective modes (Domination, CTF) will call this too.
@@ -1453,6 +1473,7 @@ export class Game {
       this.updateBots(dt);
       if (!this.isTdm && !this.isRange) { this.updateZombies(dt); this.updateWaves(dt); this.updateMounds(dt); }
     }
+    if (this.shop) this.shop.update(dt);
     this.updateGrenades(dt);
     this.updateEffects(dt);
     this.updateHud(dt);
@@ -1644,12 +1665,17 @@ export class Game {
     this.ended = true;
     if (document.pointerLockElement) document.exitPointerLock();
     this.profile.stats.games = (this.profile.stats.games || 0) + 1;
-    let result = null;
+    let result = null, tb = 0, tbPlace = -1, tbSize = 0;
     if (this.isTdm) {
       const me = this.teamScore[this.teamId], them = this.teamScore[this.enemyId];
       result = me > them ? 'win' : me < them ? 'loss' : 'draw';
       if (result === 'win') this.reward(addStat('pvpWins'));
       this.grantXP(XP[result], result === 'win' ? 'Victory' : result === 'loss' ? 'Match complete' : 'Draw');
+      // T-Bucks: your place on your own team by score (only the winning team gets paid)
+      const team = this.soldiers().filter((s) => s.team === this.teamId).sort((a, b) => b.score - a.score || b.kills - a.kills || a.deaths - b.deaths);
+      tbPlace = team.indexOf(this.p); tbSize = team.length;
+      tb = tbucksFor(result, tbPlace);
+      if (tb) addTbucks(tb);
     }
     saveProfile(true);
     this.hud.center('');
@@ -1659,6 +1685,7 @@ export class Game {
       bestStreak: this.session.bestStreak, challenges: this.session.challenges,
       xp: this.session.xp, levelUps: this.session.levelUps,
       map: MAPS[this.mapId].name, team: this.teamId,
+      tbucks: tb, place: tbPlace, teamSize: tbSize, points: this.p.points,
     });
   }
 
@@ -1670,6 +1697,8 @@ export class Game {
 
   dispose() {
     const cv = this.renderer.domElement, h = this.h;
+    if (this.shop) this.shop.dispose();
+    this.hud.usePrompt('');
     removeEventListener('keydown', h.kd); removeEventListener('keyup', h.ku);
     cv.removeEventListener('mousedown', h.md); removeEventListener('mouseup', h.mu);
     removeEventListener('mousemove', h.mm); cv.removeEventListener('wheel', h.wh);

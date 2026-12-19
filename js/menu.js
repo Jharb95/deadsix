@@ -6,7 +6,8 @@ import { createOperator, applyOperatorSkin, playAction, poseOperatorArms, gunHol
 import { buildGunModel } from './weapons.js';
 import { skinSwatch, TEX } from './textures.js';
 import { getProfile, saveProfile, isUnlocked, getWeaponSkin, challengeProgress, rewardInfo, unlockAll, resetProgress } from './save.js';
-import { setVolume, setVoice, initAudio, sfxClick } from './audio.js';
+import { setVolume, setVoice, initAudio, sfxClick, sfxCoins, sfxDeny, sfxLootShake, sfxLootReveal } from './audio.js';
+import { LOOT_BOXES, LOOT_POOL, buyBox, openBox, boxCount, tbucks, collection, rarityTier } from './loot.js';
 import { isDev } from './debug.js';
 import { levelInfo, rankName, badgeHtml, canPrestige, doPrestige, PRESTIGE_COLORS, MAX_LEVEL, MAX_PRESTIGE, XP, TOTAL } from './progression.js';
 
@@ -14,6 +15,13 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------------------------------------------------------------- 3D preview
+// simple drawings for the three boxes
+const BOX_ICONS = {
+  backpack: `<svg viewBox="0 0 100 100"><path d="M30 34 Q30 18 50 18 Q70 18 70 34" fill="none" stroke="#2b1a10" stroke-width="6"/><rect x="22" y="32" width="56" height="56" rx="12" fill="#8a5a32" stroke="#2b1a10" stroke-width="4"/><path d="M22 52 Q50 62 78 52 L78 44 Q78 32 66 32 L34 32 Q22 32 22 44Z" fill="#a8703f" stroke="#2b1a10" stroke-width="4"/><rect x="34" y="64" width="32" height="16" rx="4" fill="#6e4524" stroke="#2b1a10" stroke-width="3"/><rect x="46" y="50" width="8" height="10" rx="2" fill="#e0b54a" stroke="#2b1a10" stroke-width="2"/></svg>`,
+  chest: `<svg viewBox="0 0 100 100"><path d="M14 46 Q14 22 50 22 Q86 22 86 46Z" fill="#7a4a8a" stroke="#1e0f24" stroke-width="4"/><rect x="14" y="46" width="72" height="38" rx="4" fill="#5b2f6b" stroke="#1e0f24" stroke-width="4"/><path d="M14 46H86" stroke="#d9b24a" stroke-width="6"/><path d="M30 24V84M70 24V84" stroke="#d9b24a" stroke-width="5"/><rect x="42" y="40" width="16" height="18" rx="3" fill="#f0cf5a" stroke="#1e0f24" stroke-width="3"/><circle cx="50" cy="50" r="3" fill="#1e0f24"/></svg>`,
+  reliquary: `<svg viewBox="0 0 100 100"><path d="M50 6 L58 20 L50 30 L42 20Z" fill="#ffd34d" stroke="#3a1a00" stroke-width="3"/><path d="M16 44 L26 28 H74 L84 44Z" fill="#c9701c" stroke="#3a1a00" stroke-width="4"/><rect x="16" y="44" width="68" height="42" rx="3" fill="#8f3f0c" stroke="#3a1a00" stroke-width="4"/><path d="M16 56H84M16 74H84" stroke="#ffcf5a" stroke-width="3"/><circle cx="50" cy="65" r="9" fill="#ff5a2a" stroke="#ffd34d" stroke-width="4"/><circle cx="27" cy="65" r="4" fill="#ffd34d"/><circle cx="73" cy="65" r="4" fill="#ffd34d"/></svg>`,
+};
+
 export class MenuPreview {
   constructor() {
     this.scene = new THREE.Scene();
@@ -122,6 +130,13 @@ export class Menu {
       this.show(b.dataset.tab);
     });
     $('menuPanel').addEventListener('click', (e) => this.onClick(e));
+    $('lootOv').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-lo]'); if (!b || b.disabled) return;
+      sfxClick(0.25);
+      const id = $('lootOv').dataset.box;
+      if (b.dataset.lo === 'again' && boxCount(id)) this.openLoot(id);
+      else { $('lootOv').classList.remove('on'); if (this.tab === 'store') this.show('store'); }
+    });
     $('menuPanel').addEventListener('input', (e) => this.onInput(e));
     const cv = document.querySelector('#app canvas');
     this.dragHandlers(cv);
@@ -151,6 +166,7 @@ export class Menu {
     $('menuName').textContent = p.name;
     $('devBadge').style.display = isDev() ? '' : 'none';
     $('menuLevel').innerHTML = badgeHtml(p);
+    $('menuBucks').innerHTML = `<span class="tbCoin">T</span>${(p.tbucks || 0).toLocaleString()}`;
   }
 
   show(tab) {
@@ -159,6 +175,7 @@ export class Menu {
     this.preview.setMode((tab === 'armory' && this.armoryTab === 'weapon') || tab === 'loadout' ? 'gun' : 'home');
     const html = this['render_' + tab]();
     $('menuPanel').innerHTML = html;
+    $('menuPanel').classList.toggle('wide', tab === 'store');
     $('menuPanel').scrollTop = 0;
     this.refreshPreview();
   }
@@ -198,7 +215,7 @@ export class Menu {
   render_armory() {
     const p = getProfile();
     const tabs = `<div class="pills"><button class="pill ${this.armoryTab === 'weapon' ? 'on' : ''}" data-armory="weapon">Weapon skins</button><button class="pill ${this.armoryTab === 'operator' ? 'on' : ''}" data-armory="operator">Operator skins</button></div>`;
-    const lockText = (key) => { const c = CHALLENGES.find((x) => x.reward === key); return c ? `Unlock: ${c.name}` : 'Locked'; };
+    const lockText = (key) => { const c = CHALLENGES.find((x) => x.reward === key); if (c) return `Unlock: ${c.name}`; const [k, id] = key.split(':'); const s = (k === 'w' ? WEAPON_SKINS : OPERATOR_SKINS).find((x) => x.id === id); return s && s.loot ? 'Loot boxes' : 'Locked'; };
     if (this.armoryTab === 'weapon') {
       const cur = getWeaponSkin(this.skinGun);
       return `<h2>Armory</h2>${tabs}
@@ -245,11 +262,65 @@ export class Menu {
     <label class="check"><input id="setFps" type="checkbox" ${s.showFps ? 'checked' : ''}> Show FPS counter</label>
     <label class="check"><input id="setVoice" type="checkbox" ${s.voice ? 'checked' : ''}> Killstreak announcer voice</label>
     <h3>Controls</h3>
-    <div class="keys">${[['WASD', 'Move'], ['Mouse', 'Aim'], ['Left click', 'Shoot'], ['Right click', 'Aim down sights'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['C / Ctrl', 'Crouch'], ['R', 'Reload'], ['1 / 2 / wheel', 'Switch weapon'], ['V or F', 'Melee'], ['G', 'Frag grenade'], ['Q', 'Flashbang'], ['L', 'Change loadout'], ['3 / 4 / 5', 'Killstreaks'], ['Tab', 'Scoreboard'], ['Esc or P', 'Pause']].map(([k, v]) => `<div><kbd>${k}</kbd><span>${v}</span></div>`).join('')}</div>
+    <div class="keys">${[['WASD', 'Move'], ['Mouse', 'Aim'], ['Left click', 'Shoot'], ['Right click', 'Aim down sights'], ['Shift', 'Sprint'], ['Space', 'Jump'], ['C / Ctrl', 'Crouch'], ['R', 'Reload'], ['1 / 2 / wheel', 'Switch weapon'], ['V or F', 'Melee'], ['E', 'Wall-buy / Mystery Box (Zombies)'], ['G', 'Frag grenade'], ['Q', 'Flashbang'], ['L', 'Change loadout'], ['3 / 4 / 5', 'Killstreaks'], ['Tab', 'Scoreboard'], ['Esc or P', 'Pause']].map(([k, v]) => `<div><kbd>${k}</kbd><span>${v}</span></div>`).join('')}</div>
     ${isDev() ? `<h3>Developer</h3>
     <p class="sub">Dev mode is on. Press \` in a match for the debug menu.</p>
     <div class="row"><button class="ghost" data-act="unlockall">Unlock all skins</button><button class="ghost danger" data-act="reset">Reset progress</button></div>` : ''}
     <p class="sub" id="setMsg"></p>`;
+  }
+
+  // ---------- STORE (loot boxes bought with T-Bucks)
+  render_store() {
+    const c = collection();
+    const odds = (b) => Object.entries(b.odds).map(([r, v]) => `<span style="color:${RARITY[r]}">${r} ${v}%</span>`).join(' · ');
+    const card = (b) => {
+      const n = boxCount(b.id), can = tbucks() >= b.price;
+      return `<div class="lootCard ${b.id}" style="--c:${b.color}">
+        <div class="lcTitle"><b>${esc(b.name)}</b><span>${esc(b.tag)}</span></div>
+        <div class="lcIcon">${BOX_ICONS[b.id]}<i class="lcCount">${n}</i></div>
+        <div class="lcBtns"><button class="lcBuy ${can ? '' : 'off'}" data-buy="${b.id}"><span class="tbCoin">T</span>${b.price}</button><button class="lcOpen" data-open="${b.id}" ${n ? '' : 'disabled'}>Open${n ? ` (${n})` : ''}</button></div>
+        <small>${b.items} item${b.items > 1 ? 's' : ''}${b.guarantee ? ` · 1 ${b.guarantee} or better guaranteed` : ''}<br>${odds(b)}</small>
+      </div>`;
+    };
+    return `<h2>Store</h2>
+      <div class="tbBal"><span class="tbCoin big">T</span><div><b>${tbucks().toLocaleString()} T-Bucks</b><small>Collection ${c.owned} / ${c.total} · duplicates turn back into T-Bucks</small></div></div>
+      <div class="lootRow">${LOOT_BOXES.map(card).join('')}</div>
+      <h3>How to earn T-Bucks</h3>
+      <p class="sub">Win a Team Deathmatch. Your place on the winning team (by score) pays: <b>1st 100</b> · <b>2nd 75</b> · <b>3rd 50</b> · everyone else <b>25</b>. The losing team gets nothing.</p>
+      <h3>What's inside</h3>
+      <p class="sub">Every weapon camo and operator skin except Diamond, including ${LOOT_POOL.filter((x) => x.skin.loot).length} that only come from loot boxes.</p>`;
+  }
+
+  // the box shakes, bursts open and the cards flip in one by one
+  openLoot(id) {
+    const items = openBox(id);
+    if (!items) return;
+    const box = LOOT_BOXES.find((b) => b.id === id);
+    const ov = $('lootOv');
+    const best = Math.max(...items.map((x) => rarityTier(x.rarity)));
+    ov.style.setProperty('--c', box.color);
+    ov.innerHTML = `<div class="loStage"><div class="loBox">${BOX_ICONS[id]}</div><div class="loItems"></div>
+      <div class="loBtns"><button data-lo="again">Open another (${boxCount(id)})</button><button data-lo="done">Done</button></div></div>`;
+    ov.classList.add('on'); ov.dataset.box = id;
+    const boxEl = ov.querySelector('.loBox'), list = ov.querySelector('.loItems'), btns = ov.querySelector('.loBtns');
+    btns.style.visibility = 'hidden';
+    ov.querySelector('[data-lo=again]').disabled = !boxCount(id);
+    sfxLootShake();
+    boxEl.classList.add('shake');
+    setTimeout(() => {
+      boxEl.classList.add('burst');
+      sfxLootReveal(best);
+      items.forEach((it, i) => setTimeout(() => {
+        const sw = it.key[0] === 'w' ? `<img alt="" src="${skinSwatch(it.skin.id)}">` : `<i class="sw" style="background:${it.skin.tint || TEAMS[getProfile().team].css}"></i>`;
+        const el = document.createElement('div');
+        el.className = 'loItem r' + rarityTier(it.rarity);
+        el.style.setProperty('--r', RARITY[it.rarity]);
+        el.innerHTML = `${sw}<b>${esc(it.name)}</b><span>${it.kind}</span><em>${it.rarity}</em>${it.dup ? `<u>Duplicate · +${it.refund} T-Bucks</u>` : '<u class="new">New!</u>'}`;
+        list.appendChild(el);
+        if (i) sfxLootReveal(rarityTier(it.rarity));
+        if (i === items.length - 1) setTimeout(() => { btns.style.visibility = ''; this.refreshPreview(); }, 350);
+      }, 250 + i * 420));
+    }, 900);
   }
 
   render_credits() {
@@ -259,6 +330,8 @@ export class Menu {
     <p><b>Operators</b> Soldier.glb from the three.js examples (Mixamo character and animations).</p>
     <p><b>Modes</b> Zombies lobbies hold 4 players; Team Deathmatch lobbies hold 12 (6v6). Until online play is added, AI bots fill every empty slot.</p>
     <p><b>Zombies, scavenged weapons, melee weapons and street props</b> "Zombie Apocalypse Kit" by Quaternius (CC0, quaternius.com). Thank you!</p>
+    <p><b>Downtown map</b> buildings, streets and sidewalks from the "Downtown City MegaKit" by Quaternius (CC0, quaternius.com).</p>
+    <p><b>Lab Zeta map</b> walls, floors, doors and lab props from the "Modular Sci-Fi MegaKit" by Quaternius (CC0, quaternius.com).</p>
     <p><b>Guns</b> "CC0 Flat Guns West" and "CC0 Flat Guns East" by Pichuliru (CC0, itch.io). Thank you!</p>
     <p><b>Grass texture</b> "Dark grass" from OpenGameArt.org, CC-BY 3.0 (via the three.js examples).</p>
     <p><b>Brick, hardwood, checker floor and crate textures</b> from the three.js examples textures folder.</p>
@@ -276,6 +349,11 @@ export class Menu {
     else if (d.map) { p.map = d.map; saveProfile(); this.show('play'); }
     else if (d.act === 'deploy') { this.cb.deploy(p.map, p.team, p.mode); }
     else if (d.gun) { p.loadout[d.slot] = d.gun; this.showItem = d.gun; if (d.slot !== 'melee' && !SCAVENGED.includes(d.gun)) this.skinGun = d.gun; saveProfile(); this.show('loadout'); }
+    else if (d.buy) {
+      if (buyBox(d.buy)) { sfxCoins(); this.show('store'); }
+      else { sfxDeny(); t.classList.remove('nope'); void t.offsetWidth; t.classList.add('nope'); }
+    }
+    else if (d.open) this.openLoot(d.open);
     else if (d.armory) { this.armoryTab = d.armory; this.show('armory'); }
     else if (d.skingun) { this.skinGun = d.skingun; this.show('armory'); }
     else if (d.wskin) { if (!isUnlocked('w:' + d.wskin)) return; p.weaponSkins[this.skinGun] = d.wskin; saveProfile(); this.show('armory'); }

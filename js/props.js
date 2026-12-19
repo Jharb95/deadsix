@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const PROP_FILES = {
-  Barrel: 56129, Blood_1: 12850, Blood_2: 10993, Blood_3: 11267, Chest: 198970, CinderBlock: 25604,
+  Barrel: 56129, Chest_Special: 215344, Blood_1: 12850, Blood_2: 10993, Blood_3: 11267, Chest: 198970, CinderBlock: 25604,
   Container_Green: 129355, Container_Red: 102263, Couch: 160821, FireHydrant: 56888, Pallet: 30122,
   Pallet_Broken: 27888, Pipes: 75935, PlasticBarrier: 57948, StreetLights: 27783, Street_4Way: 24913,
   Street_Straight: 24813, Street_Straight_Crack1: 41322, Street_T: 23441, TownSign: 88201,
@@ -22,7 +22,7 @@ const COLLIDE = {
   Street_4Way: 'none', Street_Straight: 'none', Street_Straight_Crack1: 'none', Street_T: 'none',
   StreetLights: 'pole', TrafficLight_1: 'pole', TrafficLight_2: 'pole', TownSign: 'pole',
 };
-const NO_SHADOW = /^(Blood|Street_)/;
+const NO_SHADOW = /^(Blood|Street_|downtown\/(Street|Sidewalk|Prop_Manhole|Prop_Drain)|scifi\/(Platform|Top|Decal|Prop_Light|Prop_Vent))/;
 
 const templates = {};
 
@@ -39,25 +39,54 @@ export function loadProps(onBytes) {
   })));
 }
 
-function makeTemplate(name, scene) {
+function makeTemplate(name, scene, collide) {
   scene.updateMatrixWorld(true);
   const parts = [];
   const box = new THREE.Box3();
   scene.traverse((o) => {
     if (!o.isMesh) return;
     const geo = o.geometry.clone();
+    // the kits are quantized (16-bit positions); bake to floats before moving them or values get clamped
+    for (const [k, attr] of Object.entries(geo.attributes)) {
+      if (attr.array instanceof Float32Array && !attr.normalized) continue;
+      const f = new Float32Array(attr.count * attr.itemSize);
+      for (let i = 0; i < attr.count; i++) for (let c = 0; c < attr.itemSize; c++) f[i * attr.itemSize + c] = attr.getComponent(i, c);
+      geo.setAttribute(k, new THREE.BufferAttribute(f, attr.itemSize));
+    }
     geo.applyMatrix4(o.matrixWorld);
+    // kit vertex colours are wear masks for the original engine shaders, not real colours
+    if (collide === 'none' && geo.attributes.color) geo.deleteAttribute('color');
     geo.computeBoundingBox(); box.union(geo.boundingBox);
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     for (const m of mats) {
       m.side = THREE.FrontSide;
+      if (collide === 'none') m.vertexColors = false;
       if (/^Blood/.test(name)) { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -2; m.roughness = 0.35; }
       if (/Light/i.test(m.name) && m.emissive) { m.emissive.set(0xffe2a8); m.emissiveIntensity = 2.2; }
     }
     parts.push({ geo, mat: o.material });
   });
-  return { parts, box, collide: COLLIDE[name] || 'box' };
+  return { parts, box, collide: collide || COLLIDE[name] || 'box' };
 }
+
+// ---- Map kits (Quaternius Downtown City MegaKit, Modular Sci-Fi MegaKit, CC0)
+// One merged glTF per kit; every top-level node is a piece, registered as "kit/Piece".
+const kitLoads = {};
+export function loadKit(kit, onBytes) {
+  if (!kitLoads[kit]) {
+    kitLoads[kit] = new Promise((res, rej) => {
+      new GLTFLoader().load(`assets/kits/${kit}.gltf.json`, (g) => {
+        g.scene.updateMatrixWorld(true);
+        for (const node of g.scene.children) {
+          try { templates[`${kit}/${node.name}`] = makeTemplate(`${kit}/${node.name}`, node, 'none'); } catch (e) { console.warn('kit piece failed', node.name, e); }
+        }
+        res();
+      }, (e) => onBytes && onBytes(e.loaded, e.total || e.loaded), (e) => { delete kitLoads[kit]; rej(e); });
+    });
+  }
+  return kitLoads[kit];
+}
+export function kitLoaded(kit) { return Object.keys(templates).some((k) => k.startsWith(kit + '/')); }
 
 export function hasProp(name) { return !!templates[name]; }
 export function propBox(name) { return templates[name] ? templates[name].box : null; }
@@ -65,9 +94,9 @@ export function propBox(name) { return templates[name] ? templates[name].box : n
 // Collider boxes (axis aligned) for one placement. rot is a Y rotation in radians.
 export function propColliders(p) {
   const t = templates[p.name];
-  if (!t || t.collide === 'none' || p.solid === false) return [];
+  if (!t || p.solid === false || (t.collide === 'none' && p.solid !== true)) return [];
   const s = p.scale || 1, y = p.y || 0;
-  if (t.collide === 'pole') {
+  if (t.collide === 'pole' && p.solid !== true) {
     const r = p.name === 'TownSign' ? 0.45 : 0.18;
     return [{ minX: p.x - r, maxX: p.x + r, minZ: p.z - r, maxZ: p.z + r, minY: y, maxY: y + t.box.max.y * s * 0.8 }];
   }
@@ -82,23 +111,32 @@ export function propColliders(p) {
   return [{ minX: p.x + minX + shrink, maxX: p.x + maxX - shrink, minZ: p.z + minZ + shrink, maxZ: p.z + maxZ - shrink, minY: y + Math.max(0, b.min.y) * s, maxY: y + b.max.y * s }];
 }
 
+// A single ordinary copy of a prop (for things that move, like the Mystery Box)
+export function buildPropModel(name) {
+  const t = templates[name];
+  if (!t) return null;
+  const g = new THREE.Group();
+  for (const part of t.parts) { const m = new THREE.Mesh(part.geo, part.mat); m.castShadow = true; m.receiveShadow = true; g.add(m); }
+  return g;
+}
+
 // Build one Group with an InstancedMesh per prop part for every placement
 export function buildPropMeshes(placements, shadows = true) {
   const group = new THREE.Group();
   const byName = {};
   for (const p of placements) if (templates[p.name]) (byName[p.name] = byName[p.name] || []).push(p);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3(), e = new THREE.Euler();
   for (const [name, list] of Object.entries(byName)) {
     const t = templates[name];
     for (const part of t.parts) {
       const im = new THREE.InstancedMesh(part.geo, part.mat, list.length);
       list.forEach((p, i) => {
-        q.setFromAxisAngle(up, p.rot || 0); pos.set(p.x, p.y || 0, p.z); sc.setScalar(p.scale || 1);
+        q.setFromEuler(e.set(p.flip ? Math.PI : 0, p.rot || 0, 0, 'YXZ')); pos.set(p.x, p.y || 0, p.z); sc.setScalar(p.scale || 1);
         im.setMatrixAt(i, m.compose(pos, q, sc));
       });
       im.instanceMatrix.needsUpdate = true;
       im.computeBoundingSphere();
-      const flat = NO_SHADOW.test(name);
+      const flat = NO_SHADOW.test(name) || list[0].noShadow;
       im.castShadow = shadows && !flat; im.receiveShadow = true;
       group.add(im);
     }

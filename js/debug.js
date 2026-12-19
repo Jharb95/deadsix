@@ -57,13 +57,13 @@ export class DebugMenu {
       <h4>Killstreaks</h4>
       <div class="dbGrid"><button data-act="streak" data-v="uav">Give UAV</button><button data-act="streak" data-v="armor">Give +50 HP</button><button data-act="streak" data-v="gdeagle">Give Gold Deagle</button><button data-act="streak" data-v="all">Give all 3</button></div>
       ${g.isTdm ? '' : `<h4>Zombies · wave ${g.wave.n}</h4>
-      <div class="dbGrid"><button data-act="skip">Skip wave</button><button data-act="killall">Kill all zombies</button><button data-act="spawn" data-v="walker">Spawn 5 walkers</button><button data-act="spawn" data-v="runner">Spawn 5 runners</button><button data-act="spawn" data-v="brute">Spawn 2 brutes</button><button data-act="lives">+10 squad lives</button></div>`}
+      <div class="dbGrid"><button data-act="skip">Skip wave</button><button data-act="killall">Kill all zombies</button><button data-act="spawn" data-v="walker">Spawn 5 walkers</button><button data-act="spawn" data-v="runner">Spawn 5 runners</button><button data-act="spawn" data-v="brute">Spawn 2 brutes</button><button data-act="lives">+10 squad lives</button><button data-act="points">+5,000 points</button></div>`}
       <h4>AI · ${allies} ${allies === 1 ? 'ally' : 'allies'}${g.isTdm ? ` · ${enemies} ${enemies === 1 ? 'enemy' : 'enemies'}` : ''}</h4>
       <div class="dbGrid"><button data-act="addAlly">Add ally</button><button data-act="remAlly">Remove ally</button>${g.isTdm ? '<button data-act="addEnemy">Add enemy</button><button data-act="remEnemy">Remove enemy</button>' : ''}<button data-act="remAll">Remove all AI</button>${tog('freezeAI', 'Freeze AI')}</div>
       <h4>${g.isTdm ? 'Enemy aim' : 'AI aim'}</h4><div class="dbPills">${pill(g.isTdm ? 'enemyAim' : 'allyAim')}</div>
       ${g.isTdm ? `<h4>Ally aim</h4><div class="dbPills">${pill('allyAim')}</div>` : ''}
       <h4>Profile</h4>
-      <div class="dbGrid"><button data-act="xp" data-v="5000">Give 5,000 XP</button><button data-act="xp" data-v="max">Jump to level 55</button><button data-act="unlock">Unlock all skins</button><button data-act="close">Close</button></div>`;
+      <div class="dbGrid"><button data-act="xp" data-v="5000">Give 5,000 XP</button><button data-act="xp" data-v="max">Jump to level 55</button><button data-act="unlock">Unlock all skins</button><button data-act="bucks">+1,000 T-Bucks</button><button data-act="close">Close</button></div>`;
   }
 
   onClick(e) {
@@ -78,6 +78,8 @@ export class DebugMenu {
     else if (d.act === 'killall') g.debugKillAll();
     else if (d.act === 'spawn') g.debugSpawn(d.v, d.v === 'brute' ? 2 : 5);
     else if (d.act === 'lives') g.tickets += 10;
+    else if (d.act === 'points') { g.addPoints(5000); return; }
+    else if (d.act === 'bucks') { const p = getProfile(); p.tbucks = (p.tbucks || 0) + 1000; saveProfile(); t.textContent = `T-Bucks: ${p.tbucks.toLocaleString()}`; return; }
     else if (d.act === 'addAlly') g.debugAddBot(false);
     else if (d.act === 'remAlly') g.debugRemoveBot(false);
     else if (d.act === 'addEnemy') g.debugAddBot(true);

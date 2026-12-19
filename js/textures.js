@@ -9,6 +9,7 @@ const IMAGE_TEXTURES = {
   grass: 'assets/textures/grass.jpg',
   floor: 'assets/textures/floor.jpg',
   crate: 'assets/textures/crate.gif',
+  redbrick: 'assets/textures/redbrick.jpg', // Quaternius Downtown City MegaKit (CC0)
 };
 
 function prep(t) {
@@ -188,7 +189,7 @@ export function weaponSkinMaterial(skinId) {
   let mat;
   if (skin.type === 'gold') mat = new THREE.MeshStandardMaterial({ map, metalness: 0.85, roughness: 0.28, color: 0xffffff, emissive: 0x4a3000, emissiveIntensity: 0.6 });
   else if (skin.type === 'diamond') mat = new THREE.MeshStandardMaterial({ map, metalness: 0.6, roughness: 0.08, emissive: 0x0c3a4a });
-  else if (skin.type === 'toxic') mat = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0x55ff22, emissiveIntensity: 0.45, metalness: 0.2, roughness: 0.6 });
+  else if (skin.type === 'toxic') mat = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: skin.glow ? new THREE.Color(skin.glow) : 0x55ff22, emissiveIntensity: 0.45, metalness: 0.2, roughness: 0.6 });
   else mat = new THREE.MeshStandardMaterial({ map, metalness: 0.25, roughness: 0.62 });
   skinCache.set(skinId, mat);
   return mat;

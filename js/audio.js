@@ -150,3 +150,16 @@ export function sfxDirt(vol = 0.6) { if (!ctx || vol < 0.03) return; const t = c
 export function sfxSwing(heavy = false) { if (!ctx) return; const t = ctx.currentTime; noise(t, heavy ? 0.3 : 0.18, { type: 'bandpass', freq: heavy ? 700 : 1500, q: 1.3, gain: 0.55, attack: 0.04, sweepTo: heavy ? 2200 : 5000 }); }
 export function sfxThud(vol = 0.7) { if (!ctx) return; const t = ctx.currentTime; tone(t, 0.14, { freq: 140, to: 60, gain: vol * 0.6 }); noise(t, 0.1, { type: 'lowpass', freq: 600, gain: vol * 0.5 }); }
 export function sfxStrum() { if (!ctx) return; const t = ctx.currentTime; [196, 247, 294, 392].forEach((f, i) => tone(t + i * 0.012, 0.5, { type: 'sawtooth', freq: f, gain: 0.07 })); }
+// ---- Zombies economy
+export function sfxBuy() { if (!ctx) return; const t = ctx.currentTime; tone(t, 0.08, { type: 'square', freq: 1320, gain: 0.12 }); tone(t + 0.07, 0.35, { type: 'triangle', freq: 1760, gain: 0.22 }); noise(t + 0.05, 0.25, { type: 'highpass', freq: 5000, gain: 0.12 }); }
+export function sfxDeny() { if (!ctx) return; const t = ctx.currentTime; tone(t, 0.12, { type: 'square', freq: 180, gain: 0.18 }); tone(t + 0.13, 0.16, { type: 'square', freq: 140, gain: 0.18 }); }
+// music-box note while the Mystery Box shuffles guns
+const BOX_NOTES = [1047, 1319, 1568, 1319, 1175, 1397, 1760, 1397];
+let boxNote = 0;
+export function sfxBoxTick(vol = 0.5) { if (!ctx || vol < 0.03) return; const t = ctx.currentTime; const f = BOX_NOTES[boxNote++ % BOX_NOTES.length]; tone(t, 0.35, { type: 'sine', freq: f, gain: vol * 0.16 }); tone(t, 0.2, { type: 'triangle', freq: f * 2, gain: vol * 0.05 }); }
+export function sfxBoxOpen(vol = 0.7) { if (!ctx) return; const t = ctx.currentTime; noise(t, 0.4, { type: 'bandpass', freq: 500, q: 2, gain: vol * 0.3 }); [523, 659, 784].forEach((f, i) => tone(t + i * 0.06, 0.5, { type: 'sine', freq: f * 2, gain: vol * 0.12 })); }
+export function sfxBoxLand(vol = 0.7) { if (!ctx) return; const t = ctx.currentTime; [784, 988, 1175, 1568].forEach((f, i) => tone(t + i * 0.07, 0.6, { type: 'triangle', freq: f, gain: vol * 0.16 })); }
+// T-Bucks / loot boxes
+export function sfxCoins() { if (!ctx) return; const t = ctx.currentTime; for (let i = 0; i < 6; i++) tone(t + i * 0.05, 0.12, { type: 'square', freq: 1500 + Math.random() * 900, gain: 0.07 }); }
+export function sfxLootShake() { if (!ctx) return; const t = ctx.currentTime; for (let i = 0; i < 5; i++) noise(t + i * 0.12, 0.08, { type: 'lowpass', freq: 500, gain: 0.25 }); }
+export function sfxLootReveal(tier = 0) { if (!ctx) return; const t = ctx.currentTime; const base = [523, 587, 659, 784, 880, 1047][Math.min(5, tier)]; [1, 1.25, 1.5, 2].forEach((m, i) => tone(t + i * 0.07, 0.5 + tier * 0.1, { type: 'triangle', freq: base * m, gain: 0.18 })); if (tier >= 4) noise(t, 0.8, { type: 'highpass', freq: 6000, gain: 0.1 }); }

@@ -62,6 +62,7 @@ export class Hud {
   setMode(mode, myTeam, enemyTeam) {
     this.mode = mode;
     $('waveBox').style.display = mode === 'zombies' ? '' : 'none';
+    $('zPoints').style.display = mode === 'zombies' ? 'block' : 'none';
     $('tdmBox').style.display = mode === 'tdm' ? '' : 'none';
     $('rangeBox').style.display = mode === 'range' ? '' : 'none';
     $('streakWrap').style.display = mode === 'range' ? 'none' : '';
@@ -111,7 +112,32 @@ export class Hud {
     $('waveNum').textContent = n;
     $('zLeft').textContent = left;
     $('tickets').textContent = tickets;
-    $('scoreText').textContent = score.toLocaleString();
+  }
+
+  // Zombies points: total + a little +10 / +60 / -950 that floats away
+  points(total, delta) {
+    $('zPointsNum').textContent = total.toLocaleString();
+    if (!delta) return;
+    const box = $('zPoints');
+    const old = box.querySelectorAll('.pp');
+    if (old.length > 5) old[0].remove();
+    const e = document.createElement('span');
+    e.className = 'pp' + (delta < 0 ? ' neg' : '');
+    e.textContent = (delta > 0 ? '+' : '') + delta.toLocaleString();
+    e.style.bottom = 4 + Math.random() * 14 + 'px';
+    box.appendChild(e);
+    setTimeout(() => e.remove(), 1000);
+  }
+
+  // "Press E to buy ..." (pt = { text, cost, can } or '')
+  usePrompt(pt, deny) {
+    const e = $('usePrompt');
+    if (!pt) { if (this._prompt !== '') { e.style.display = 'none'; this._prompt = ''; } return; }
+    const html = pt.text + (pt.cost ? `<i>${pt.cost.toLocaleString()}</i>` : '');
+    if (html !== this._prompt) { e.innerHTML = html; this._prompt = html; }
+    e.style.display = 'block';
+    e.classList.toggle('cant', !pt.can);
+    if (deny) { e.classList.remove('deny'); void e.offsetWidth; e.classList.add('deny'); }
   }
 
   streaks(count, ready, used) {

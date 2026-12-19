@@ -61,6 +61,7 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
 #menuNav button{background:none;border:0;text-align:left;font:600 34px/1 Teko,sans-serif;color:rgba(255,255,255,.55);padding:4px 0 4px 14px;border-left:4px solid transparent;transition:color .15s}
 #menuNav button:hover{color:#fff}
 #menuNav button.on{color:#fff;border-left-color:var(--team)}
+#menuPanel.wide{width:min(1000px,calc(100% - 210px))}
 #menuPanel{position:absolute;right:0;top:0;bottom:0;width:min(460px,100%);background:var(--panel);backdrop-filter:blur(8px);border-left:1px solid var(--line);padding:84px 26px 40px;overflow-y:auto}
 #menuPanel h2{font-size:46px;margin-bottom:12px}
 #menuPanel h3{font-size:24px;color:var(--mute);margin:20px 0 8px}#menuPanel h2+h3{margin-top:4px}
@@ -127,8 +128,8 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
 @media(max-width:900px){#menuNav{top:70px;left:0;right:0;flex-direction:row;overflow-x:auto;padding:0 14px}#menuNav button{font-size:26px;border-left:0;border-bottom:3px solid transparent;padding:4px 8px}#menuNav button.on{border-bottom-color:var(--team)}#menuPanel{top:45%;padding-top:18px;border-left:0;border-top:1px solid var(--line)}.topbar .logo{font-size:36px}}
 </style>
 <div id="menu">
-  <div class="topbar"><div class="logo">DEAD <span>SIX</span></div><div class="who"><span id="devBadge" style="display:none">DEV</span><span id="menuLevel"></span><span id="menuName">Player</span><span id="menuTeam">IDF</span></div></div>
-  <nav id="menuNav"><button data-tab="play">Play</button><button data-tab="loadout">Loadout</button><button data-tab="armory">Armory</button><button data-tab="challenges">Career</button><button data-tab="settings">Settings</button><button data-tab="credits">Credits</button></nav>
+  <div class="topbar"><div class="logo">DEAD <span>SIX</span></div><div class="who"><span id="devBadge" style="display:none">DEV</span><span id="menuBucks" title="T-Bucks"></span><span id="menuLevel"></span><span id="menuName">Player</span><span id="menuTeam">IDF</span></div></div>
+  <nav id="menuNav"><button data-tab="play">Play</button><button data-tab="loadout">Loadout</button><button data-tab="armory">Armory</button><button data-tab="challenges">Career</button><button data-tab="store">Store</button><button data-tab="settings">Settings</button><button data-tab="credits">Credits</button></nav>
   <div id="menuPanel"></div>
 </div>
 
@@ -177,6 +178,17 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
 #hitmarker.head::before,#hitmarker.head::after{background:#ffd34d}
 #hitmarker.kill::before,#hitmarker.kill::after{background:#ff3b3b;width:3px}
 #healthBox{position:absolute;left:18px;bottom:18px;width:290px}
+#zPoints{position:absolute;left:18px;bottom:96px;font-family:Teko,Rajdhani,sans-serif;font-size:44px;font-weight:600;line-height:1;color:#ffd34d;text-shadow:0 2px 6px rgba(0,0,0,.75);display:none}
+#zPoints small{font-size:16px;letter-spacing:2px;color:#e8d8a8;margin-left:6px;font-family:Rajdhani,sans-serif;font-weight:700}
+#zPoints .pp{position:absolute;left:100%;margin-left:10px;bottom:4px;font-size:26px;white-space:nowrap;animation:ppUp 1s ease-out forwards;pointer-events:none}
+#zPoints .pp.neg{color:#ff6b5a}
+@keyframes ppUp{0%{opacity:0;transform:translate(0,8px)}15%{opacity:1}100%{opacity:0;transform:translate(18px,-34px)}}
+#usePrompt{position:absolute;left:50%;bottom:150px;transform:translateX(-50%);background:rgba(0,0,0,.6);padding:9px 16px;border-radius:6px;font-size:18px;text-align:center;display:none;border:1px solid rgba(255,255,255,.12)}
+#usePrompt b{display:inline-block;min-width:22px;padding:0 6px;margin:0 2px;border-radius:4px;background:#fff;color:#111}
+#usePrompt i{font-style:normal;color:#ffd34d;margin-left:8px;font-weight:700}
+#usePrompt.cant i{color:#ff6b5a}
+#usePrompt.deny{animation:denyShake .35s}
+@keyframes denyShake{0%,100%{transform:translateX(-50%)}25%{transform:translateX(calc(-50% - 8px))}75%{transform:translateX(calc(-50% + 8px))}}
 #teamBadge{display:inline-block;background:var(--team);color:#fff;font:600 22px/1 Teko,sans-serif;padding:3px 10px 1px;border-radius:3px;margin-bottom:6px}
 .hpRow{display:flex;align-items:center;gap:10px}
 .hpBar{flex:1;height:12px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.25);border-radius:2px;overflow:hidden}
@@ -242,7 +254,9 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
   <div id="flashOv"></div>
   <div id="scope"></div>
   <div id="mmWrap"><canvas id="minimap" width="190" height="190"></canvas><div id="mmLabel"></div></div>
-  <div id="waveBox"><div class="w">WAVE <span id="waveNum">1</span></div><div class="s"><span id="zLeft">0</span> zombies left · <span id="tickets">25</span> squad lives · <span id="scoreText">0</span> pts</div></div>
+  <div id="waveBox"><div class="w">WAVE <span id="waveNum">1</span></div><div class="s"><span id="zLeft">0</span> zombies left · <span id="tickets">25</span> squad lives</div></div>
+  <div id="zPoints"><span id="zPointsNum">500</span><small>POINTS</small></div>
+  <div id="usePrompt"></div>
   <div id="rangeBox" style="display:none"></div>
   <div id="tdmBox" style="display:none"><div class="tdmRow"><div class="tdmT" id="tdmMine"><span id="tdmMineName">IDF</span><b id="tdmMineScore">0</b></div><div id="tdmClock">10:00</div><div class="tdmT" id="tdmTheirs"><b id="tdmTheirsScore">0</b><span id="tdmTheirsName">PLO</span></div></div><div id="tdmSub"></div></div>
   <div id="dmgDir"></div>
@@ -258,7 +272,7 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
   <div id="ammoBox"><div id="nadeRow"></div><div id="weaponName"></div><div class="ammoRow"><span id="ammoMag">30</span> <span id="ammoRes">/ 120</span></div></div>
   <div id="scoreboard"></div>
   <div id="fps"></div>
-  <div id="hint">Click to lock aim · WASD move · Shift sprint · R reload · V melee · G frag · Q flash · 3/4/5 killstreaks · Tab scores · Esc pause</div>
+  <div id="hint">Click to lock aim · WASD move · Shift sprint · R reload · V melee · E buy · G frag · Q flash · 3/4/5 killstreaks · Tab scores · Esc pause</div>
 </div>
 
 <style>
@@ -279,7 +293,59 @@ kbd{font:700 12px Rajdhani,sans-serif;background:rgba(255,255,255,.12);border:1p
 .lpGrid button{padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:rgba(255,255,255,.05);text-align:left;font-size:15px}
 .lpGrid button em{display:block;font-style:normal;color:var(--gold);font-size:12px}
 .lpGrid button.on{border-color:var(--team);background:color-mix(in srgb,var(--team) 25%,#0000)}.card ul{list-style:none;padding:0;margin:6px 0 0}
+/* ---- T-Bucks + Store */
+.tbCoin{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff1a8,#f3b724 55%,#a86d00);color:#5a3500;font:700 13px Rajdhani,sans-serif;margin-right:5px;box-shadow:0 0 0 2px #7a4d00 inset;vertical-align:-3px}
+.tbCoin.big{width:42px;height:42px;font-size:26px;margin-right:12px}
+#menuBucks{font:600 22px Teko,sans-serif;background:rgba(255,211,77,.14);padding:1px 10px 1px 6px;border-radius:4px;color:#ffd34d;display:flex;align-items:center}
+.tbBal{display:flex;align-items:center;background:rgba(255,211,77,.08);border:1px solid rgba(255,211,77,.3);border-radius:8px;padding:10px 14px;margin:6px 0 16px}
+.tbBal b{font:600 28px Teko,sans-serif;color:#ffd34d;display:block;line-height:1}.tbBal small{opacity:.75}
+.lootRow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+@media(max-width:900px){.lootRow{grid-template-columns:1fr}}
+.lootCard{position:relative;overflow:hidden;border:1px solid rgba(255,255,255,.08);padding:18px 14px 14px;text-align:center;min-height:250px;
+  background:radial-gradient(circle at 20% 30%,color-mix(in srgb,var(--c) 55%,transparent) 0 2px,transparent 3px),radial-gradient(circle at 70% 18%,color-mix(in srgb,var(--c) 40%,transparent) 0 3px,transparent 4px),radial-gradient(circle at 85% 60%,color-mix(in srgb,var(--c) 35%,transparent) 0 2px,transparent 3px),radial-gradient(circle at 35% 75%,color-mix(in srgb,var(--c) 30%,transparent) 0 4px,transparent 5px),radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--c) 55%,#000),#090a10 78%)}
+.lootCard.reliquary{border:2px solid var(--c);box-shadow:0 0 22px color-mix(in srgb,var(--c) 45%,transparent) inset}
+.lcTitle b{display:block;font:600 40px Teko,sans-serif;letter-spacing:.04em;color:#fff;text-transform:uppercase;line-height:1;text-shadow:0 2px 6px #000}
+.lcTitle span{display:block;font:600 13px Rajdhani,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:color-mix(in srgb,var(--c) 70%,#fff);margin-top:4px}
+.lcIcon{position:relative;width:86px;height:86px;margin:14px auto 12px;background:linear-gradient(#5a1d1d,#2c0e0e);border:2px solid #7a2a2a;border-radius:6px;padding:8px}
+.lcIcon svg{width:100%;height:100%}
+.lcCount{position:absolute;right:-10px;bottom:-8px;min-width:22px;height:22px;padding:0 4px;background:#111;border:2px solid #c55a2a;color:#fff;font:600 13px Rajdhani,sans-serif;font-style:normal;display:grid;place-items:center}
+.lcBtns{display:flex;gap:6px;justify-content:center}
+.lcBtns button{pointer-events:auto;font:700 16px Rajdhani,sans-serif;padding:6px 12px;border-radius:4px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.45);color:#fff;cursor:pointer;display:flex;align-items:center}
+.lcBtns .lcBuy{background:rgba(255,211,77,.16);border-color:rgba(255,211,77,.55);color:#ffd34d}
+.lcBtns .lcBuy.off{opacity:.55}
+.lcBtns .lcOpen{background:var(--c);border-color:transparent}
+.lcBtns button:disabled{opacity:.35;cursor:default;background:rgba(0,0,0,.45)}
+.lcBtns button.nope{animation:denyShake2 .35s}
+@keyframes denyShake2{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.lootCard small{display:block;margin-top:12px;font-size:12px;opacity:.85;line-height:1.5}
+#lootOv{position:fixed;inset:0;z-index:40;display:none;place-items:center;background:radial-gradient(circle,color-mix(in srgb,var(--c) 35%,#000) 0,#000d 60%)}
+#lootOv.on{display:grid}
+.loStage{text-align:center}
+.loBox{width:150px;height:150px;margin:0 auto 10px;transition:transform .3s,opacity .3s}
+.loBox svg{width:100%;height:100%;filter:drop-shadow(0 0 18px var(--c))}
+.loBox.shake{animation:boxShake .9s}
+.loBox.burst{transform:scale(1.6);opacity:0;height:30px}
+@keyframes boxShake{0%,100%{transform:rotate(0)}10%{transform:rotate(-8deg)}20%{transform:rotate(8deg)}30%{transform:rotate(-10deg) scale(1.05)}40%{transform:rotate(10deg) scale(1.05)}50%{transform:rotate(-12deg) scale(1.1)}60%{transform:rotate(12deg) scale(1.1)}70%{transform:rotate(-6deg) scale(1.15)}80%{transform:rotate(6deg) scale(1.2)}}
+.loItems{display:flex;gap:14px;justify-content:center;min-height:230px;flex-wrap:wrap}
+.loItem{width:170px;padding:16px 12px;border-radius:8px;background:linear-gradient(#1a1d26,#0c0e14);border:2px solid var(--r);box-shadow:0 0 26px color-mix(in srgb,var(--r) 55%,transparent);animation:itemIn .45s cubic-bezier(.2,1.4,.4,1)}
+.loItem.r4{box-shadow:0 0 50px var(--r),0 0 12px var(--r) inset}
+@keyframes itemIn{from{transform:rotateY(90deg) scale(.6);opacity:0}to{transform:none;opacity:1}}
+.loItem img,.loItem .sw{display:block;width:96px;height:96px;margin:0 auto 10px;border-radius:6px;object-fit:cover}
+.loItem .sw{border-radius:50%}
+.loItem b{display:block;font:600 24px Teko,sans-serif;line-height:1}
+.loItem span{display:block;font-size:13px;opacity:.75}
+.loItem em{display:block;font-style:normal;font-weight:700;color:var(--r);text-transform:uppercase;letter-spacing:.1em;font-size:13px;margin-top:4px}
+.loItem u{display:block;text-decoration:none;font-size:12px;margin-top:6px;color:#ffd34d}
+.loItem u.new{color:#6dff9a;font-weight:700}
+.loBtns{margin-top:18px;display:flex;gap:10px;justify-content:center}
+.loBtns button{font:700 18px Rajdhani,sans-serif;padding:8px 20px;border-radius:4px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;cursor:pointer}
+.loBtns button:disabled{opacity:.35}
+.tbCard{display:flex;align-items:center;gap:6px;margin-top:12px;padding:10px 12px;border-radius:6px;background:rgba(255,255,255,.05);text-align:left}
+.tbCard.win{background:rgba(255,211,77,.12);border:1px solid rgba(255,211,77,.4)}
+.tbCard .tbCoin{width:34px;height:34px;font-size:20px;flex:none}
+.tbCard b{display:block;font:600 24px Teko,sans-serif;line-height:1;color:#ffd34d}.tbCard:not(.win) b{color:#bbb}.tbCard small{opacity:.8}
 </style>
+<div id="lootOv"></div>
 <div id="toast"></div>
 <div id="pause" class="overlay"><div class="card">
   <div id="pauseMain"><h2>Paused</h2><p class="endSub" id="pauseSub">Your squad holds position while you're away.</p><div class="btns"><button id="btnResume" class="primary">Resume</button><button id="btnLoadout">Change loadout</button><button id="btnQuit">Quit to menu</button></div></div>

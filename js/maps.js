@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TEX } from './textures.js';
 import { hasProp, propColliders, buildPropMeshes } from './props.js';
+import { DOWNTOWN, LAB_ZETA } from './kitmaps.js';
 
 const E = -Math.PI / 2, W = Math.PI / 2, N = 0, S = Math.PI; // headings facing east/west/north/south
 
@@ -192,7 +193,9 @@ MAPS.range = {
   },
 };
 
-export const MAP_LIST = ['outpost', 'village', 'warehouse', 'crossroads'];
+MAPS.downtown = DOWNTOWN;
+MAPS.lab = LAB_ZETA;
+export const MAP_LIST = ['outpost', 'village', 'warehouse', 'crossroads', 'downtown', 'lab'];
 
 // ------------------------------------------------------------------
 function uvBox(w, h, d, tile) {
@@ -215,6 +218,7 @@ const MAT_DEF = {
   crate: { tex: 'crate', tile: 0, rough: 0.85 },
   metal: { tex: 'metal', tile: 3, rough: 0.55, metal: 0.4 },
   hedge: { tex: 'hedge', tile: 2, rough: 1 },
+  redbrick: { tex: 'redbrick', tile: 3.2, rough: 0.92 },
 };
 
 export function buildMap(id, scene) {
@@ -256,8 +260,17 @@ export function buildMap(id, scene) {
         for (const wv of o.wins) o.gaps.push([wv, win]);
         return o;
       };
-      const side = (alongX, fixed, a1, a2, c, hasDoor) => {
+      const side = (alongX, fixed, a1, a2, c, hasDoor, nx, nz) => {
         const o = openings(a2 - a1, hasDoor);
+        // bare stretches of outside wall (Zombies wall-buys and the Mystery Box go here)
+        const len = a2 - a1;
+        for (const f of [-0.3, 0.3, 0]) {
+          const off = f * len;
+          if (Math.abs(off) > len / 2 - 1.1) continue;
+          if (o.gaps.some(([g, gw]) => Math.abs(off - g) < gw / 2 + 1.0)) continue;
+          const px = alongX ? c + off : fixed + nx * (t / 2), pz = alongX ? fixed + nz * (t / 2) : c + off;
+          b.wallSpots.push({ x: px, z: pz, nx, nz });
+        }
         const gaps = o.gaps.map(([off, gw]) => [c + off, gw]);
         if (alongX) b.wallX(fixed, a1, a2, h, t, mat, gaps); else b.wallZ(fixed, a1, a2, h, t, mat, gaps);
         for (const off of o.wins) {
@@ -270,10 +283,10 @@ export function buildMap(id, scene) {
           b.windows.push({ x: wx, z: wz, alongX, sill: 0.9 });
         }
       };
-      side(true, z1, x1, x2, cx, doors.n);
-      side(true, z2, x1, x2, cx, doors.s);
-      side(false, x1, z1 + t / 2, z2 - t / 2, cz, doors.w);
-      side(false, x2, z1 + t / 2, z2 - t / 2, cz, doors.e);
+      side(true, z1, x1, x2, cx, doors.n, 0, -1);
+      side(true, z2, x1, x2, cx, doors.s, 0, 1);
+      side(false, x1, z1 + t / 2, z2 - t / 2, cz, doors.w, -1, 0);
+      side(false, x2, z1 + t / 2, z2 - t / 2, cz, doors.e, 1, 0);
       b.interiors.push({ x: cx, z: cz, w: w - 1.2, d: d - 1.2 });
       // roof ledge for flavour
       b.decor(new THREE.BoxGeometry(w + 0.2, 0.18, d + 0.2), 0x6d6a66, cx, h + 0.09, cz);
@@ -286,15 +299,18 @@ export function buildMap(id, scene) {
     },
     interiors: [],
     windows: [],
+    wallSpots: [],
     placed: [],
     // Apocalypse-kit model (props.js). opts: { y, scale, solid }
     prop(name, x, z, rot = 0, opts = {}) {
       if (!hasProp(name)) return false;
-      const p = { name, x, z, rot, y: opts.y || 0, scale: opts.scale || 1, solid: opts.solid };
+      const p = { name, x, z, rot, y: opts.y || 0, scale: opts.scale || 1, solid: opts.solid, flip: opts.flip, noShadow: opts.noShadow };
       b.placed.push(p);
       for (const c of propColliders(p)) colliders.push(c);
       return true;
     },
+    // invisible collision box (for kit pieces whose looks don't match a simple box)
+    solid(x, z, w, d, h, minY = 0, extra) { const c = { minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, minY, maxY: minY + h }; if (extra) Object.assign(c, extra); colliders.push(c); return c; },
     props(list) { for (const [name, x, z, rot, opts] of list) b.prop(name, x, z, rot || 0, opts); },
     crate(x, z, s = 1.2, stack = 1) { for (let i = 0; i < stack; i++) b.box(x, z, s, s, s, 'crate', i * s); },
     container(x, z, alongX, color) {
@@ -385,7 +401,7 @@ export function buildMap(id, scene) {
   const sun = new THREE.DirectionalLight(def.sun.color, def.sun.intensity);
   const sd = new THREE.Vector3(...def.sun.dir).normalize();
   sun.position.copy(sd).multiplyScalar(80);
-  sun.castShadow = true;
+  sun.castShadow = !def.noSunShadow;
   const sc = sun.shadow.camera; const R = def.bounds + 4;
   sc.left = -R; sc.right = R; sc.top = R; sc.bottom = -R; sc.near = 1; sc.far = 220;
   sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.03;
@@ -407,7 +423,7 @@ export function buildMap(id, scene) {
   return {
     def, group, colliders, sun,
     bounds: def.bounds,
-    interiors: b.interiors, windows: b.windows, vaults: colliders.filter((c) => c.vault),
+    interiors: b.interiors, windows: b.windows, wallSpots: b.wallSpots, vaults: colliders.filter((c) => c.vault),
     setShadowQuality(q) {
       const s = q === 'low' ? 0 : q === 'medium' ? 1024 : 2048;
       sun.castShadow = s > 0;

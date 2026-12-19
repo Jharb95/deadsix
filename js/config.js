@@ -83,6 +83,15 @@ export const GRENADES = {
 
 export const PRIMARIES = ['tavor', 'ak47', 'scar', 'uzi', 'mp5', 'negev', 'm24', 'svd', 'm1014', 'aa12', 'm870', 'scrifle', 'scsmg', 'scshotgun'];
 export const SECONDARIES = ['jericho', 'glock', 'scpistol'];
+// ---- Zombies economy (Call of Duty style points)
+export const ZOMBIE_ECON = { start: 500, hit: 10, kill: 60, head: 100, melee: 130, boxCost: 950, ammoMul: 0.5 };
+// Chalk wall-buys per map: [weapon, price]. Ammo for a gun you already have costs half.
+export const WALL_BUYS = {
+  default: [['m870', 500], ['mp5', 1000], ['scsmg', 1100], ['ak47', 1200], ['tavor', 1200], ['svd', 1500]],
+  village: [['m870', 500], ['uzi', 1000], ['scshotgun', 750], ['ak47', 1200], ['scrifle', 1300], ['negev', 1750]],
+  warehouse: [['m870', 500], ['mp5', 1000], ['scsmg', 1100], ['tavor', 1200], ['scrifle', 1300], ['aa12', 1750]],
+  crossroads: [['m870', 500], ['uzi', 1000], ['scshotgun', 750], ['scsmg', 1100], ['ak47', 1200], ['scar', 1400], ['svd', 1500]],
+};
 export const SCAVENGED = ['scrifle', 'scsmg', 'scshotgun', 'scpistol'];
 export const MELEE = ['knife', 'axe', 'spear', 'batbarbed', 'batsaw', 'guitar'];
 
@@ -104,6 +113,17 @@ export const WEAPON_SKINS = [
   { id: 'cobalt', name: 'Cobalt', type: 'camo', colors: ['#14284a', '#2f5fae', '#0b1630', '#5f8fe0'], rarity: 'Rare' },
   { id: 'ember', name: 'Ember', type: 'tiger', colors: ['#2a0e06', '#ff6a1a'], rarity: 'Epic' },
   { id: 'diamond', name: 'Diamond', type: 'diamond', rarity: 'Mythic' },
+  // loot-box exclusives (open Backpacks, Chests and Reliquaries in the Store)
+  { id: 'jungle', name: 'Jungle', type: 'camo', colors: ['#2f4a24', '#476b2e', '#1b2b14', '#6b8f3f'], rarity: 'Common', loot: true },
+  { id: 'slate', name: 'Slate', type: 'camo', colors: ['#3b4148', '#555d66', '#2a2e33', '#6f7882'], rarity: 'Common', loot: true },
+  { id: 'navy', name: 'Navy Digital', type: 'digital', colors: ['#1d2a3d', '#33465e', '#0f1724', '#506a8a'], rarity: 'Uncommon', loot: true },
+  { id: 'sand', name: 'Dune Digital', type: 'digital', colors: ['#d8c39a', '#b89f72', '#efe0bd', '#8d7652'], rarity: 'Uncommon', loot: true },
+  { id: 'sakura', name: 'Sakura', type: 'camo', colors: ['#f6c1d1', '#e58aa8', '#fbe3ea', '#b85476'], rarity: 'Rare', loot: true },
+  { id: 'zebra', name: 'Zebra', type: 'tiger', colors: ['#f2f2f2', '#141414'], rarity: 'Rare', loot: true },
+  { id: 'neon', name: 'Neon Tiger', type: 'tiger', colors: ['#0c0418', '#ff2bd6'], rarity: 'Epic', loot: true },
+  { id: 'venom', name: 'Venom', type: 'toxic', colors: ['#10061a', '#b04bff'], glow: '#9b30ff', rarity: 'Epic', loot: true },
+  { id: 'inferno', name: 'Inferno', type: 'toxic', colors: ['#1a0500', '#ff5a00'], glow: '#ff4a00', rarity: 'Legendary', loot: true },
+  { id: 'galaxy', name: 'Galaxy', type: 'camo', colors: ['#0b0620', '#2a1458', '#06030f', '#6a3fd1'], rarity: 'Legendary', loot: true },
 ];
 
 // Operator skins tint the Soldier model. 'standard' uses your team colour.
@@ -116,7 +136,27 @@ export const OPERATOR_SKINS = [
   { id: 'hunter', name: 'Zombie Hunter', tint: '#b02a2a', emissive: '#2a0000', rarity: 'Epic' },
   { id: 'urbanops', name: 'Urban Ops', tint: '#8fa3a8', rarity: 'Rare' },
   { id: 'commander', name: 'Gold Commander', tint: '#ffcf5a', metal: 0.75, rarity: 'Legendary' },
+  // loot-box exclusives
+  { id: 'olive', name: 'Olive Drab', tint: '#6b6a3e', rarity: 'Common', loot: true },
+  { id: 'scrapper', name: 'Scrapper', tint: '#7a5a3c', rarity: 'Uncommon', loot: true },
+  { id: 'crimson', name: 'Crimson Guard', tint: '#8e1b24', rarity: 'Rare', loot: true },
+  { id: 'glacier', name: 'Glacier', tint: '#9fd8ff', emissive: '#0a2a3a', rarity: 'Epic', loot: true },
+  { id: 'shadow', name: 'Shadow', tint: '#202228', metal: 0.35, rarity: 'Epic', loot: true },
+  { id: 'royal', name: 'Royal Purple', tint: '#6b3fb5', emissive: '#14052a', rarity: 'Legendary', loot: true },
+  { id: 'chrome', name: 'Chrome', tint: '#d8dde3', metal: 0.9, rarity: 'Legendary', loot: true },
 ];
+
+// ---- Store: loot boxes bought with T-Bucks (earned by placing top 3 / on the winning team in TDM)
+// odds = chance per item of each rarity. Duplicates turn back into T-Bucks.
+export const LOOT_BOXES = [
+  { id: 'backpack', name: 'Backpack', tag: 'Common loot box', price: 100, items: 1, color: '#2f7fe0', odds: { Common: 45, Uncommon: 33, Rare: 16, Epic: 5, Legendary: 1 } },
+  { id: 'chest', name: 'Chest', tag: 'Premium loot box', price: 250, items: 2, color: '#a14fd6', odds: { Uncommon: 30, Rare: 40, Epic: 22, Legendary: 8 } },
+  { id: 'reliquary', name: 'Reliquary', tag: 'Premium loot box', price: 500, items: 3, color: '#ff7a1a', odds: { Rare: 40, Epic: 40, Legendary: 20 }, guarantee: 'Epic' },
+];
+export const DUPE_REFUND = { Common: 10, Uncommon: 15, Rare: 30, Epic: 60, Legendary: 120, Mythic: 200 };
+// TDM payout by your place on the WINNING team (by score). Losing team gets nothing.
+export const TBUCKS_PLACES = [100, 75, 50];
+export const TBUCKS_REST = 25;
 
 export const DEFAULT_UNLOCKS = ['w:factory', 'o:standard'];
 

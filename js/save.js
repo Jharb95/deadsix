@@ -15,6 +15,8 @@ function defaults() {
     operatorSkin: 'standard',
     unlocked: [...DEFAULT_UNLOCKS],
     completed: [],              // challenge ids
+    tbucks: 0,                  // Store currency, earned by winning TDM matches
+    boxes: { backpack: 0, chest: 0, reliquary: 0 },
     stats: { kills: 0, headshots: 0, deaths: 0, games: 0, bestWave: 0, uavs: 0, gdeagles: 0, pvpKills: 0, pvpWins: 0 },
     settings: { sens: 1, fov: 80, volume: 0.7, quality: 'high', showFps: false, voice: true },
   };
@@ -32,6 +34,8 @@ export function loadProfile(fallback) {
   profile.loadout = Object.assign(d.loadout, (data && data.loadout) || {});
   profile.stats = Object.assign(defaults().stats, (data && data.stats) || {});
   profile.settings = Object.assign(defaults().settings, (data && data.settings) || {});
+  profile.boxes = Object.assign(defaults().boxes, (data && data.boxes) || {});
+  if (!(profile.tbucks >= 0)) profile.tbucks = 0;
   for (const u of DEFAULT_UNLOCKS) if (!profile.unlocked.includes(u)) profile.unlocked.push(u);
   if (!PRIMARIES.includes(profile.loadout.primary)) profile.loadout.primary = 'tavor';
   if (!SECONDARIES.includes(profile.loadout.secondary)) profile.loadout.secondary = 'jericho';

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { loadImageTextures, makeProceduralTextures } from './textures.js';
 import { loadCharacters, CHAR_BYTES } from './characters.js';
 import { loadGunModels, loadApocModels, APOC_BYTES } from './guns.js';
-import { loadProps, PROP_BYTES } from './props.js';
+import { loadProps, PROP_BYTES, loadKit, kitLoaded } from './props.js';
 import { loadProfile, getProfile, saveProfile } from './save.js';
 import { Hud } from './hud.js';
 import { Menu, MenuPreview } from './menu.js';
@@ -48,9 +48,9 @@ function boot(hotData) {
   const parts = { chars: [0, CHAR_BYTES], guns: [0, 4380696], apoc: [0, APOC_BYTES], props: [0, PROP_BYTES] };
   const sum = () => { const v = Object.values(parts); bytes = v.reduce((a, x) => a + x[0], 0); total = v.reduce((a, x) => a + x[1], 0); draw(); };
   const draw = () => {
-    const f = Math.min(1, (bytes / total) * 0.85 + (texDone / 5) * 0.15);
+    const f = Math.min(1, (bytes / total) * 0.85 + (texDone / 6) * 0.15);
     $('loadFill').style.width = (f * 100).toFixed(1) + '%';
-    $('loadText').textContent = `Loading models ${(bytes / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB · textures ${texDone}/5`;
+    $('loadText').textContent = `Loading models ${(bytes / 1048576).toFixed(1)} / ${(total / 1048576).toFixed(1)} MB · textures ${texDone}/6`;
   };
   draw();
   Promise.all([
@@ -83,8 +83,27 @@ function boot(hotData) {
     requestAnimationFrame(loop);
   }
 
-  function deploy(mapId, team, mode) {
+  async function deploy(mapId, team, mode) {
     initAudio();
+    // maps built from a big kit load their models the first time you play them
+    const kits = mode === 'range' ? [] : (MAPS[mapId] && MAPS[mapId].kits) || [];
+    const missing = kits.filter((k) => !kitLoaded(k));
+    if (missing.length) {
+      $('loading').classList.remove('done');
+      $('loadFill').style.width = '0%';
+      $('loadText').textContent = `Loading ${MAPS[mapId].name}…`;
+      try {
+        await Promise.all(missing.map((k) => loadKit(k, (b, t) => {
+          $('loadFill').style.width = Math.min(100, (b / Math.max(t, 1)) * 100).toFixed(0) + '%';
+          $('loadText').textContent = `Loading ${MAPS[mapId].name} · ${(b / 1048576).toFixed(1)} MB`;
+        })));
+      } catch (e) {
+        $('loadText').textContent = `Could not load ${MAPS[mapId].name}. Try another map.`;
+        setTimeout(() => $('loading').classList.add('done'), 2000);
+        return;
+      }
+      $('loading').classList.add('done');
+    }
     menu.close();
     $('endScreen').classList.remove('on');
     game = new Game(renderer, hud, { mapId, team, mode }, { onEnd: showEnd });
@@ -116,6 +135,13 @@ function boot(hotData) {
     $('endBody').innerHTML = `<p class="endSub">${r.mode === 'tdm' ? 'Team Deathmatch' : 'Zombie Survival'} · ${esc(r.map)} · ${t.name}</p>
       <div class="endStats">${stats.map(([k, v]) => `<div><b>${v}</b><span>${esc(k)}</span></div>`).join('')}</div>
       ${(() => { const li = levelInfo(getProfile().xp || 0); return `<div class="lvCard" style="margin-top:12px;text-align:left"><div class="lvTop"><span class="lvNum">${li.level}</span><div><b>+${r.xp.toLocaleString()} XP</b><div class="lvName">${esc(rankName(li.level))}${r.levelUps.length ? ` · ranked up ${r.levelUps.length}×` : ''}</div></div></div><div class="lvBar"><i style="width:${(li.frac * 100).toFixed(1)}%"></i></div><small>${li.level >= MAX_LEVEL ? 'Max level · prestige from the Career tab' : `${li.into.toLocaleString()} / ${li.need.toLocaleString()} XP`}</small></div>`; })()}
+      ${r.mode === 'tdm' ? (() => {
+        const ord = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
+        const place = r.place >= 0 ? `${ord(r.place + 1)} of ${r.teamSize} on your team` : '';
+        return r.tbucks
+          ? `<div class="tbCard win"><span class="tbCoin">T</span><div><b>+${r.tbucks} T-Bucks</b><small>${place} · spend them on loot boxes in the Store</small></div></div>`
+          : `<div class="tbCard"><span class="tbCoin">T</span><div><b>No T-Bucks</b><small>${r.result === 'draw' ? 'Draws don\'t pay' : 'Only the winning team gets paid'}${place ? ' · you were ' + place : ''}</small></div></div>`;
+      })() : ''}
       ${r.challenges.length ? `<h3>Unlocked this game</h3><ul>${r.challenges.map((c) => `<li>${esc(c.name)}</li>`).join('')}</ul>` : ''}`;
     $('endScreen').classList.add('on');
   }
