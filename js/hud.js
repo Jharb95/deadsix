@@ -253,6 +253,26 @@ export class Hud {
     }
     c.fillStyle = `rgba(255,48,48,${0.65 + Math.sin(t * 6) * 0.35})`;
     for (const z of s.foes) { const [x, y] = toScreen(z.x, z.z); c.beginPath(); c.arc(x, y, z.big ? 5 : 3.8, 0, 7); c.fill(); }
+    // Zombies: wall-buys (chalk gun) and the Mystery Box (blue ?, pinned to the edge when it's far away)
+    for (const mk of s.marks || []) {
+      let [x, y] = toScreen(mk.x, mk.z);
+      const dx = x - R, dy = y - R, dd = Math.hypot(dx, dy), lim = R - 10;
+      if (dd > lim) { if (mk.kind !== 'box') continue; x = R + dx / dd * lim; y = R + dy / dd * lim; }
+      if (mk.kind === 'box') {
+        const pulse = 0.75 + Math.sin(t * 4) * 0.25;
+        c.fillStyle = `rgba(90,190,255,${0.35 * pulse})`; c.beginPath(); c.arc(x, y, 10, 0, 7); c.fill();
+        c.fillStyle = '#1f6fb0'; c.strokeStyle = '#bfe8ff'; c.lineWidth = 1.5;
+        c.beginPath(); c.roundRect(x - 6.5, y - 6.5, 13, 13, 3); c.fill(); c.stroke();
+        c.fillStyle = '#ffffff'; c.font = 'bold 11px Rajdhani, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText('?', x, y + 0.5);
+      } else {
+        c.fillStyle = 'rgba(20,20,22,0.85)'; c.strokeStyle = '#ffd34d'; c.lineWidth = 1.2;
+        c.beginPath(); c.roundRect(x - 8, y - 5.5, 16, 11, 2.5); c.fill(); c.stroke();
+        // tiny rifle: stock, body, barrel, mag
+        c.fillStyle = '#ffd34d';
+        c.fillRect(x - 6, y - 1.5, 3, 2.5); c.fillRect(x - 3, y - 2, 6, 2.5); c.fillRect(x + 3, y - 1.2, 3.5, 1.1); c.fillRect(x - 0.5, y + 0.5, 1.6, 2.6);
+      }
+    }
     // squad
     for (const m of s.squad) {
       const [x, y] = toScreen(m.x, m.z);

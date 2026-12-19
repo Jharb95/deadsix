@@ -126,6 +126,11 @@ export class ZombieShop {
     // something solid so you can't walk through it
     const c = { minX: b.x - (s.nz ? 0.68 : 0.42), maxX: b.x + (s.nz ? 0.68 : 0.42), minZ: b.z - (s.nx ? 0.68 : 0.42), maxZ: b.z + (s.nx ? 0.68 : 0.42), minY: 0, maxY: 0.62 };
     if (b.collider) Object.assign(b.collider, c); else { b.collider = c; this.g.map.colliders.push(c); }
+    // the nav grids were built before the box existed: mark its cells so nothing tries to walk through it
+    for (const nav of new Set([this.g.nav, this.g.znav])) {
+      if (b.navCells && b.navCells.get(nav)) for (const i of b.navCells.get(nav)) nav.blocked[i] = 0;
+      (b.navCells = b.navCells || new Map()).set(nav, nav.blockBox(c));
+    }
   }
 
   showGun(id) {
@@ -203,6 +208,14 @@ export class ZombieShop {
     if (owned) { const a = p.ammo[b.id], w = WEAPONS[b.id]; if (a && a.mag >= w.mag && a.reserve >= w.reserve) return; }
     if (!this.spend(cost)) return;
     this.giveWeapon(b.id, false);
+  }
+
+  // minimap icons: chalk wall-buys and the Mystery Box
+  marks() {
+    const out = this.buys.map((b) => ({ x: b.fx, z: b.fz, kind: 'wall' }));
+    const bx = this.box;
+    if (bx && bx.state !== 'away' && bx.state !== 'leave') out.push({ x: bx.x, z: bx.z, kind: 'box' });
+    return out;
   }
 
   // --------------------------------------------------------------- per frame

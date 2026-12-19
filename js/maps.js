@@ -473,6 +473,16 @@ export class NavGrid {
     }
   }
   ix(x) { return Math.max(0, Math.min(this.n - 1, Math.floor((x + this.b) / this.cell))); }
+
+  // block the cells under a box added after the grid was built; returns the cells it changed
+  blockBox(c, pad = 0.3) {
+    const n = this.n, changed = [];
+    for (let j = this.ix(c.minZ - pad); j <= this.ix(c.maxZ + pad); j++) for (let i = this.ix(c.minX - pad); i <= this.ix(c.maxX + pad); i++) {
+      const cx = -this.b + (i + 0.5) * this.cell, cz = -this.b + (j + 0.5) * this.cell;
+      if (cx > c.minX - pad && cx < c.maxX + pad && cz > c.minZ - pad && cz < c.maxZ + pad && !this.blocked[j * n + i]) { this.blocked[j * n + i] = 1; changed.push(j * n + i); }
+    }
+    return changed;
+  }
   cx(i) { return -this.b + (i + 0.5) * this.cell; }
 
   // Breadth-first flow field towards (tx,tz). Pass your own Float32Array to keep several fields.

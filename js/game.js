@@ -732,6 +732,7 @@ export class Game {
     const cols = this.map.colliders;
     const axis = (ax, dv) => {
       if (!dv) return;
+      const old = pos[ax];
       pos[ax] += dv;
       for (const c of cols) {
         if (climb && c.vault) continue;
@@ -739,7 +740,11 @@ export class Game {
         if (pos.y >= c.maxY - 0.001 || pos.y + h <= c.minY) continue;
         if (c.maxY - pos.y <= step && state.onGround) { pos.y = c.maxY; continue; }
         const lo = ax === 'x' ? c.minX : c.minZ, hi = ax === 'x' ? c.maxX : c.maxZ;
-        pos[ax] = dv > 0 ? lo - r - 0.001 : hi + r + 0.001;
+        // already inside it before this step (spawned or shoved in)? leave by the nearest side,
+        // never by the direction of travel, or a thin wall gets walked straight through
+        const wasIn = old + r > lo && old - r < hi;
+        const toLo = wasIn ? pos[ax] - lo < hi - pos[ax] : dv > 0;
+        pos[ax] = toLo ? lo - r - 0.001 : hi + r + 0.001;
       }
     };
     axis('x', vel.x * dt);
@@ -778,6 +783,16 @@ export class Game {
       if (tmin < best && tmin > 0 && ax >= 0) { best = tmin; nx = ax === 0 ? sgn : 0; ny = ax === 1 ? sgn : 0; nz = ax === 2 ? sgn : 0; }
     }
     return { t: best, n: _v2.set(nx, ny, nz) };
+  }
+
+  // Can this zombie just walk straight at its target? Seeing it isn't enough (you can see
+  // through a window but not walk through it), so check two rays at knee height, one per shoulder.
+  clearWalk(z, t, d) {
+    const px = -(t.pos.z - z.pos.z) / d * 0.32, pz = (t.pos.x - z.pos.x) / d * 0.32;
+    for (const sgn of [-1, 1]) {
+      if (!this.los(_v1.set(z.pos.x + px * sgn, z.pos.y + 0.45, z.pos.z + pz * sgn), _v3.set(t.pos.x + px * sgn, t.pos.y + 0.45, t.pos.z + pz * sgn))) return false;
+    }
+    return true;
   }
 
   los(a, b) {
@@ -1204,7 +1219,7 @@ export class Game {
           }
         } else {
           z.losT -= dt;
-          if (z.losT <= 0) { z.losT = 0.3; z.los = d < 9 && this.los(_v1.set(z.pos.x, z.pos.y + 1, z.pos.z), _v3.set(t.pos.x, t.pos.y + 1, t.pos.z)); }
+          if (z.losT <= 0) { z.losT = 0.3; z.los = d < 9 && this.clearWalk(z, t, d); }
           if (z.los) { mvx = dx / d; mvz = dz / d; }
           else if (this.znav.dirAt(z.pos.x, z.pos.z, _flow)) { mvx = _flow.x; mvz = _flow.z; }
           else { mvx = dx / d; mvz = dz / d; }
@@ -1634,6 +1649,7 @@ export class Game {
     this.hud.minimap({
       x: p.pos.x, z: p.pos.z, yaw: p.yaw, bounds: this.map.bounds, colliders: this.map.colliders, uav: this.uav, teamCss: this.team.css,
       foes, squad: this.bots.filter((b) => b.team === this.teamId && (b.alive || b.deathT < 3)).map((b) => ({ x: b.pos.x, z: b.pos.z, h: b.h, dead: !b.alive })),
+      marks: this.shop ? this.shop.marks() : null,
     });
     if (this.showBoard) {
       const row = (s) => ({ name: s.isPlayer ? s.name + ' (you)' : s.name, team: s.team, kills: s.kills, deaths: s.deaths, score: s.score, me: !!s.isPlayer, dead: !s.alive });

@@ -200,7 +200,8 @@ function buildLab(b) {
   for (let r = 0; r < LN; r++) for (let c = 0; c < LN; c++) {
     if (at(r, c) !== 'c' || at(r - 1, c) === 'c' || at(r, c - 1) === 'c') continue;
     let w = 1, d = 1; while (at(r, c + w) === 'c') w++; while (at(r + d, c) === 'c') d++;
-    b.interiors.push({ x: cx(c) + (w - 1) * CELL / 2, z: cx(r) + (d - 1) * CELL / 2, w: w * CELL - 1.2, d: d * CELL - 1.2 });
+    // shrunk well inside the wall trim so nobody spawns half inside a wall
+    b.interiors.push({ x: cx(c) + (w - 1) * CELL / 2, z: cx(r) + (d - 1) * CELL / 2, w: w * CELL - 2.2, d: d * CELL - 2.2 });
   }
   // columns hide the seams where walls meet
   for (let r = 0; r <= LN; r++) for (let c = 0; c <= LN; c++) {
